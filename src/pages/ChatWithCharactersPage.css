@@ -1,0 +1,158 @@
+.chat-gallery-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-blueprint {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.card-blueprint__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-blueprint__subtext {
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+  margin-top: 4px;
+}
+
+.card-blueprint__grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.character-card-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-paper);
+  border: 1px dashed var(--color-lavender-border);
+}
+
+.character-card-preview__top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.character-card-preview__avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-lavender);
+  color: var(--color-lavender-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.character-card-preview__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.character-card-preview__name {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.character-card-preview__book {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.character-card-preview__intro {
+  font-size: 0.9rem;
+  color: var(--color-text-secondary);
+  line-height: 1.6;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.character-card-preview__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.character-card-preview__creator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.card-blueprint__checklist {
+  padding: 20px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-lavender-soft);
+  border: 1px solid var(--color-lavender-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card-blueprint__list-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--color-lavender-text);
+}
+
+.card-blueprint__list {
+  display: grid;
+  gap: 8px;
+}
+
+.card-blueprint__list li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.card-blueprint__list li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.58em;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--color-sage);
+}
+
+@media (max-width: 860px) {
+  .card-blueprint__grid {
+    grid-template-columns: 1fr;
+  }
+}
+

@@ -1,0 +1,75 @@
+.reading-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.reading-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.reading-stat-card__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.reading-stat-card__icon--beige {
+  background-color: var(--color-beige);
+  color: var(--color-beige-text);
+}
+
+.reading-stat-card__icon--sage {
+  background-color: var(--color-sage-soft);
+  color: var(--color-sage-strong);
+}
+
+.reading-stat-card__icon--lavender {
+  background-color: var(--color-lavender);
+  color: var(--color-lavender-text);
+}
+
+.reading-stat-card__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reading-stat-card__label {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.reading-stat-card__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--color-text);
+}
+
+.reading-stat-card__value strong {
+  font-size: 1.6rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.reading-stat-card__value span {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 700px) {
+  .reading-stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+

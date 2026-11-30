@@ -1,0 +1,43 @@
+.auth-loading {
+  min-height: 56vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+}
+
+.auth-loading__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding: 36px 40px;
+  text-align: center;
+}
+
+.auth-loading__spinner-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-text-secondary);
+}
+
+.auth-loading__spinner {
+  color: var(--color-sage-strong);
+  animation: bookiverse-spin 1s linear infinite;
+}
+
+.auth-loading__message {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+@keyframes bookiverse-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+

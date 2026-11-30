@@ -1,122 +1,126 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ProtectedRoute } from './components/Auth/ProtectedRoute';
+import { TeacherRoute } from './components/Auth/TeacherRoute';
+import { AppLayout } from './components/Layout/AppLayout';
+import { AuthProvider } from './contexts/AuthContext';
+import { ChatWithCharactersPage } from './pages/ChatWithCharactersPage';
+import { CreateChatbotPage } from './pages/CreateChatbotPage';
+import { HomePage } from './pages/HomePage';
+import { HotSeatingPage } from './pages/HotSeatingPage';
+import { LibraryPage } from './pages/LibraryPage';
+import { LoginPage } from './pages/LoginPage';
+import { MyPage } from './pages/MyPage';
+import { NicknameSetupPage } from './pages/NicknameSetupPage';
+import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage';
+import { TeacherManagementPage } from './pages/teacher/TeacherManagementPage';
 
 function App() {
-  const [count, setCount] = useState(0)
-
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/onboarding" element={<NicknameSetupPage />} />
 
-      <div className="ticks"></div>
+          <Route element={<AppLayout />}>
+            <Route index element={<HomePage />} />
+            <Route
+              path="create"
+              element={
+                <ProtectedRoute>
+                  <CreateChatbotPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="chat"
+              element={
+                <ProtectedRoute>
+                  <ChatWithCharactersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="library"
+              element={
+                <ProtectedRoute>
+                  <LibraryPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="hot-seating"
+              element={
+                <ProtectedRoute>
+                  <HotSeatingPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="mypage"
+              element={
+                <ProtectedRoute>
+                  <MyPage />
+                </ProtectedRoute>
+              }
+            />
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+            {/* 교사 전용 라우트 */}
+            <Route
+              path="teacher"
+              element={
+                <TeacherRoute>
+                  <TeacherDashboardPage />
+                </TeacherRoute>
+              }
+            />
+            <Route
+              path="teacher/classes"
+              element={
+                <TeacherRoute>
+                  <TeacherManagementPage sectionKey="classes" />
+                </TeacherRoute>
+              }
+            />
+            <Route
+              path="teacher/students"
+              element={
+                <TeacherRoute>
+                  <TeacherManagementPage sectionKey="students" />
+                </TeacherRoute>
+              }
+            />
+            <Route
+              path="teacher/chatbots"
+              element={
+                <TeacherRoute>
+                  <TeacherManagementPage sectionKey="chatbots" />
+                </TeacherRoute>
+              }
+            />
+            <Route
+              path="teacher/records"
+              element={
+                <TeacherRoute>
+                  <TeacherManagementPage sectionKey="records" />
+                </TeacherRoute>
+              }
+            />
+            <Route
+              path="teacher/hot-seating"
+              element={
+                <TeacherRoute>
+                  <TeacherManagementPage sectionKey="hot-seating" />
+                </TeacherRoute>
+              }
+            />
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
 }
 
-export default App
+export default App;

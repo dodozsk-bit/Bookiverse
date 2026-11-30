@@ -1,0 +1,68 @@
+:root {
+  /* Core Palette */
+  --color-bg: #f8f6f0;
+  --color-surface: #fffdf9;
+  --color-surface-muted: #f3efe4;
+  --color-surface-paper: #fcfaf4;
+
+  --color-sage: #76947d;
+  --color-sage-strong: #58765f;
+  --color-sage-hover: #4b6752;
+  --color-sage-soft: #e3ece5;
+  --color-sage-tint: #eef4ef;
+  --color-sage-border: #bfd1c3;
+
+  --color-text: #344d40;
+  --color-text-secondary: #536b5e;
+  --color-text-muted: #6c8176;
+
+  /* Secondary Accents */
+  --color-lavender: #eae4f2;
+  --color-lavender-soft: #f4f0f9;
+  --color-lavender-border: #d5cae6;
+  --color-lavender-text: #4a3f62;
+
+  --color-beige: #f3e4cc;
+  --color-beige-soft: #faf2e4;
+  --color-beige-border: #e1caa6;
+  --color-beige-text: #5b4528;
+
+  --color-blue: #e3ebf1;
+  --color-blue-soft: #eff4f8;
+  --color-blue-border: #c5d6e3;
+  --color-blue-text: #334e63;
+
+  /* Borders & Dividers */
+  --color-border: #e5dfd2;
+  --color-border-strong: #d5ccb9;
+
+  /* Typography */
+  --font-sans: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont,
+    'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif;
+  --font-display: 'Georgia', 'Pretendard Variable', serif;
+
+  /* Radii */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 2px 6px rgba(52, 77, 64, 0.04);
+  --shadow-sm: 0 4px 14px rgba(52, 77, 64, 0.06);
+  --shadow-md: 0 10px 26px rgba(52, 77, 64, 0.08);
+  --shadow-card-hover: 0 14px 30px rgba(52, 77, 64, 0.11);
+
+  /* Layout */
+  --header-height: 68px;
+  --sidebar-width: 248px;
+  --sidebar-tablet-width: 216px;
+  --mobile-nav-height: 68px;
+  --content-max-width: 1120px;
+
+  /* Transitions */
+  --transition-fast: 160ms ease;
+  --transition-normal: 220ms ease;
+}
+

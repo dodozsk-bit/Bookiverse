@@ -1,0 +1,131 @@
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.library-toolbar__hint {
+  font-size: 0.86rem;
+  color: var(--color-text-muted);
+}
+
+.bookshelf-stage {
+  padding: 24px;
+  background-color: var(--color-beige-soft);
+  border-color: var(--color-beige-border);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.bookshelf-stage__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.bookshelf-stage__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-beige-text);
+}
+
+.bookshelf-wall {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 18px 18px 0;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface-paper);
+  border: 1px solid var(--color-beige-border);
+}
+
+.bookshelf-wall .empty-state {
+  border-radius: var(--radius-md);
+}
+
+.bookshelf-ledge {
+  height: 16px;
+  margin: 18px -18px 0;
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+  background-color: #dec8a4;
+  border-top: 2px solid #c9af84;
+}
+
+.library-fields {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.library-fields__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.library-fields__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.library-field-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-paper);
+  border: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.library-field-chip__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-beige);
+  color: var(--color-beige-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+@media (max-width: 900px) {
+  .library-fields__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .bookshelf-stage {
+    padding: 16px;
+  }
+
+  .bookshelf-wall {
+    padding: 12px 12px 0;
+  }
+
+  .bookshelf-ledge {
+    margin: 14px -12px 0;
+  }
+
+  .library-fields__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
