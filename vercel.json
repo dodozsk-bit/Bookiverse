@@ -1,4 +1,7 @@
 {
+  "env": {
+    "NODE_OPTIONS": "--experimental-require-module"
+  },
   "functions": {
     "api/chat.ts": { "maxDuration": 60 }
   },
