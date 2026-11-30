@@ -4,6 +4,7 @@ import {
   TRIAL_QUESTION_LIMIT,
   TRIAL_REPLY_LIMIT,
   type CharacterChatbotDraft,
+  type ChatRequest,
   type TrialChatRequest,
   type TrialTurn,
 } from '../src/types/chatbot.ts';
@@ -42,6 +43,7 @@ export class TrialChatError extends Error {
 
 export interface TrialChatServices {
   authorize: (token: string) => Promise<string>;
+  readSavedChatbot: (chatbotId: string) => Promise<Record<string, unknown> | null>;
   reserveTurn: (uid: string) => Promise<void>;
   isFlagged: (texts: string[], context?: TrialSafetyContext) => Promise<boolean>;
   respond: (payload: TrialChatRequest) => Promise<string>;
@@ -80,12 +82,20 @@ function textField(value: unknown, max: number) {
   return value.trim();
 }
 
-function parseTrialRequest(raw: unknown): TrialChatRequest {
+function parseCharacterDraft(source: Record<string, unknown>): CharacterChatbotDraft {
+  return Object.fromEntries(Object.entries(CHARACTER_DRAFT_LIMITS).map(([name, limit]) =>
+    [name, textField(source[name], limit)],
+  )) as unknown as CharacterChatbotDraft;
+}
+
+function validChatbotId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(value)) throw invalidInput();
+  return value;
+}
+
+function parseChatRequest(raw: unknown): ChatRequest {
   const input = record(raw);
-  const source = record(input.draft);
-  const fields = Object.entries(CHARACTER_DRAFT_LIMITS);
-  if (Object.keys(source).length !== fields.length || Object.keys(input).length !== 3) throw invalidInput();
-  const draft = Object.fromEntries(fields.map(([name, limit]) => [name, textField(source[name], limit)])) as unknown as CharacterChatbotDraft;
+  if (Object.keys(input).length !== 3) throw invalidInput();
 
   if (!Array.isArray(input.history) || input.history.length > TRIAL_HISTORY_TURNS) throw invalidInput();
   const history: TrialTurn[] = input.history.map((item: unknown) => {
@@ -93,7 +103,23 @@ function parseTrialRequest(raw: unknown): TrialChatRequest {
     if (Object.keys(turn).length !== 2) throw invalidInput();
     return { question: textField(turn.question, TRIAL_QUESTION_LIMIT), reply: textField(turn.reply, TRIAL_REPLY_LIMIT) };
   });
-  return { draft, history, question: textField(input.question, TRIAL_QUESTION_LIMIT) };
+  const question = textField(input.question, TRIAL_QUESTION_LIMIT);
+  if ('chatbotId' in input) {
+    if ('draft' in input) throw invalidInput();
+    return { chatbotId: validChatbotId(input.chatbotId), history, question };
+  }
+
+  const source = record(input.draft);
+  if (Object.keys(source).length !== Object.keys(CHARACTER_DRAFT_LIMITS).length) throw invalidInput();
+  return { draft: parseCharacterDraft(source), history, question };
+}
+
+async function readOwnedDraft(services: TrialChatServices, uid: string, chatbotId: string) {
+  const saved = await services.readSavedChatbot(chatbotId);
+  if (!saved || saved.ownerId !== uid || saved.visibility !== 'private') {
+    throw new TrialChatError(404, '챗봇을 찾을 수 없거나 열 수 없어요. 내 챗봇 목록을 확인해 주세요.');
+  }
+  return parseCharacterDraft(saved);
 }
 
 async function readRequest(request: Request) {
@@ -121,7 +147,7 @@ async function readRequest(request: Request) {
     text += decoder.decode(part.value, { stream: true });
   }
   try {
-    return parseTrialRequest(JSON.parse(text + decoder.decode()));
+    return parseChatRequest(JSON.parse(text + decoder.decode()));
   } catch {
     throw invalidInput();
   }
@@ -148,9 +174,17 @@ export function createTrialChatHandler(services: TrialChatServices) {
       const token = /^Bearer ([\w.-]{1,4096})$/.exec(request.headers.get('authorization') ?? '')?.[1];
       if (!token) throw new TrialChatError(401, '로그인한 뒤 다시 시도해 주세요.');
       const uid = await services.authorize(token);
-      if (request.method === 'GET') return json({ allowed: true });
+      if (request.method === 'GET') {
+        const ids = new URL(request.url).searchParams.getAll('chatbotId');
+        if (ids.length > 1) throw invalidInput();
+        if (ids.length === 1) await readOwnedDraft(services, uid, validChatbotId(ids[0]));
+        return json({ allowed: true });
+      }
 
-      const payload = await readRequest(request);
+      const input = await readRequest(request);
+      const payload: TrialChatRequest = 'chatbotId' in input
+        ? { draft: await readOwnedDraft(services, uid, input.chatbotId), history: input.history, question: input.question }
+        : input;
       const texts = [
         ...Object.values(payload.draft),
         ...payload.history.flatMap(({ question, reply }) => [question, reply]),

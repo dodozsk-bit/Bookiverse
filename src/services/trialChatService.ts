@@ -1,5 +1,6 @@
-import type { TrialChatRequest } from '../types/chatbot';
+import type { ChatRequest } from '../types/chatbot';
 import { getAuthRequestHeaders } from './apiAuth';
+import { firebaseAuth } from './firebase';
 
 export class TrialChatRequestError extends Error {
   readonly status: number;
@@ -10,9 +11,17 @@ export class TrialChatRequestError extends Error {
   }
 }
 
-async function requestTrialChat(signal: AbortSignal, payload?: TrialChatRequest) {
-  const headers = await getAuthRequestHeaders();
-  const response = await fetch('/api/chat', {
+async function requestTrialChat(signal: AbortSignal, payload?: ChatRequest, chatbotId?: string) {
+  if (!firebaseAuth?.currentUser) throw new TrialChatRequestError(401, '로그인한 뒤 다시 시도해 주세요.');
+  const headers = await getAuthRequestHeaders().catch((error: unknown) => {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+    if (code === 'auth/user-token-expired' || code === 'auth/invalid-user-token' || code === 'auth/user-disabled') {
+      throw new TrialChatRequestError(401, '로그인 시간이 끝났어요. 다시 로그인해 주세요.');
+    }
+    throw error;
+  });
+  const url = chatbotId === undefined ? '/api/chat' : `/api/chat?${new URLSearchParams({ chatbotId })}`;
+  const response = await fetch(url, {
     method: payload ? 'POST' : 'GET',
     headers,
     body: payload ? JSON.stringify(payload) : undefined,
@@ -28,12 +37,12 @@ async function requestTrialChat(signal: AbortSignal, payload?: TrialChatRequest)
   return data;
 }
 
-export async function checkTrialChatAccess(signal: AbortSignal) {
-  const data = await requestTrialChat(signal);
+export async function checkTrialChatAccess(signal: AbortSignal, chatbotId?: string) {
+  const data = await requestTrialChat(signal, undefined, chatbotId);
   if (data.allowed !== true) throw new TrialChatRequestError(503, '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
 }
 
-export async function sendTrialQuestion(payload: TrialChatRequest, signal: AbortSignal) {
+export async function sendTrialQuestion(payload: ChatRequest, signal: AbortSignal) {
   const data = await requestTrialChat(signal, payload);
   if (typeof data.reply !== 'string' || !data.reply.trim()) {
     throw new TrialChatRequestError(502, '답변을 받지 못했어요. 다시 시도해 주세요.');

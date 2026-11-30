@@ -32,6 +32,7 @@ function setup(overrides: Partial<TrialChatServices> = {}) {
   const calls: string[] = [];
   const handler = createTrialChatHandler({
     authorize: async () => { calls.push('auth'); return 'test-uid'; },
+    readSavedChatbot: async () => { calls.push('read-saved'); return null; },
     reserveTurn: async () => { calls.push('quota'); },
     isFlagged: async (texts) => { calls.push(texts.length > 1 ? 'input' : 'output'); return false; },
     respond: async (payload) => {
@@ -319,4 +320,120 @@ test('an unrecognized review decision fails closed without calling the character
   });
   assert.equal((await handler(request('POST', literaryPayload))).status, 503);
   assert.deepEqual(calls, ['moderation', 'review-input']);
+});
+
+const savedId = 'SavedCharacter123';
+const savedDocument = { ...basePayload.draft, ownerId: 'test-uid', visibility: 'private' };
+const savedTurn = { chatbotId: savedId, history: basePayload.history, question: basePayload.question };
+
+function savedAccessRequest(authorization = 'Bearer test-token', id = savedId) {
+  const url = new URL('http://localhost/api/chat');
+  url.searchParams.set('chatbotId', id);
+  return new Request(url, { headers: { authorization } });
+}
+
+test('saved chat checks ownership on access and uses only the server-read draft for replies', async () => {
+  const authoritativeDraft = { ...basePayload.draft, personality: '저장한 해석' };
+  let reads = 0;
+  let reserved = 0;
+  const { handler } = setup({
+    readSavedChatbot: async (id) => {
+      assert.equal(id, savedId);
+      reads++;
+      return { ...savedDocument, ...authoritativeDraft, irrelevantMetadata: 'never forwarded' };
+    },
+    reserveTurn: async (uid) => { assert.equal(uid, 'test-uid'); reserved++; },
+    isFlagged: async (texts, context) => {
+      assert.ok(context);
+      assert.deepEqual(context.payload.draft, authoritativeDraft);
+      assert.ok(!texts.includes('never forwarded'));
+      return false;
+    },
+    respond: async (payload) => {
+      assert.deepEqual(payload, { draft: authoritativeDraft, history: savedTurn.history, question: savedTurn.question });
+      return '저장된 해석으로 답해요.';
+    },
+  });
+  const access = await handler(savedAccessRequest());
+  assert.equal(access.status, 200);
+  assert.deepEqual(await access.json(), { allowed: true });
+  assert.equal(reserved, 0);
+  const response = await handler(request('POST', savedTurn));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reply: '저장된 해석으로 답해요.' });
+  assert.equal(reserved, 1);
+  assert.equal(reads, 2);
+});
+
+test('unauthenticated and forbidden users cannot read saved chatbots via the AI API', async () => {
+  const { handler, calls } = setup({
+    authorize: async () => { throw new TrialChatError(403, '테스트 계정 전용'); },
+  });
+  assert.equal((await handler(savedAccessRequest(''))).status, 401);
+  assert.equal((await handler(request('POST', savedTurn, ''))).status, 401);
+  assert.equal((await handler(savedAccessRequest())).status, 403);
+  assert.equal((await handler(request('POST', savedTurn))).status, 403);
+  assert.deepEqual(calls, []);
+});
+
+test('missing, deleted, and foreign private chatbots return the same 404 without moderation or generation', async () => {
+  for (const document of [null, { ...savedDocument, ownerId: 'other-user' }, { ...savedDocument, visibility: 'public' }]) {
+    const { handler, calls } = setup({ readSavedChatbot: async () => document });
+    const access = await handler(savedAccessRequest());
+    const response = await handler(request('POST', savedTurn));
+    assert.equal(access.status, 404);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await access.json(), await response.json());
+    assert.deepEqual(calls, ['auth', 'auth']);
+  }
+  let document: Record<string, unknown> | null = savedDocument;
+  const { handler } = setup({ readSavedChatbot: async () => document });
+  assert.equal((await handler(savedAccessRequest())).status, 200);
+  document = null;
+  assert.equal((await handler(request('POST', savedTurn))).status, 404);
+});
+
+test('saved requests reject client-supplied ownership, drafts, and invalid IDs before reading Firestore', async () => {
+  const { handler, calls } = setup();
+  for (const input of [
+    { ...savedTurn, draft: basePayload.draft },
+    { ...savedTurn, ownerId: 'test-uid' },
+    { ...savedTurn, chatbotId: 'nested/path' },
+    { ...savedTurn, chatbotId: '' },
+    { ...savedTurn, history: Array(7).fill(basePayload.history[0]) },
+  ]) {
+    assert.equal((await handler(request('POST', input))).status, 400);
+  }
+  assert.equal((await handler(savedAccessRequest(undefined, 'nested/path'))).status, 400);
+  assert.deepEqual(calls, Array(6).fill('auth'));
+});
+
+test('saved and trial chats consume the same per-user quota before invoking OpenAI', async () => {
+  const reservations: string[] = [];
+  const { handler, calls } = setup({
+    readSavedChatbot: async () => savedDocument,
+    reserveTurn: async (uid) => {
+      reservations.push(uid);
+      if (reservations.length > 1) throw new TrialChatError(429, '공통 호출 제한', 30);
+    },
+  });
+  assert.equal((await handler(request())).status, 200);
+  const savedResponse = await handler(request('POST', savedTurn));
+  assert.equal(savedResponse.status, 429);
+  assert.equal(savedResponse.headers.get('retry-after'), '30');
+  assert.deepEqual(reservations, ['test-uid', 'test-uid']);
+  assert.deepEqual(calls, ['auth', 'input', 'model', 'output', 'auth']);
+});
+
+test('saved chat keeps privacy checking, input moderation and service failure behavior', async () => {
+  const blocked = setup({ readSavedChatbot: async () => savedDocument, isFlagged: async () => true });
+  assert.equal((await blocked.handler(request('POST', { ...savedTurn, question: 'test@example.invalid' }))).status, 422);
+  assert.deepEqual(blocked.calls, ['auth']);
+  assert.equal((await blocked.handler(request('POST', savedTurn))).status, 422);
+  assert.deepEqual(blocked.calls, ['auth', 'auth', 'quota']);
+  const failed = setup({ readSavedChatbot: async () => { throw new Error('internal firestore details'); } });
+  const failedResponse = await failed.handler(request('POST', savedTurn));
+  assert.equal(failedResponse.status, 503);
+  assert.doesNotMatch(await failedResponse.text(), /internal firestore details/);
+  assert.deepEqual(failed.calls, ['auth']);
 });

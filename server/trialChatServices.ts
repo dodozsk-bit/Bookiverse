@@ -109,6 +109,11 @@ export const trialChatServices: TrialChatServices = {
     return uid;
   },
 
+  async readSavedChatbot(chatbotId) {
+    const snapshot = await getFirestore(firebaseApp()).collection('chatbots').doc(chatbotId).get();
+    return snapshot.data() ?? null;
+  },
+
   async reserveTurn(uid) {
     if (!process.env.OPENAI_API_KEY?.trim()) throw new Error('OpenAI credentials missing');
 

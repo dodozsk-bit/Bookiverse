@@ -390,3 +390,25 @@
     animation: none;
   }
 }
+
+.draft-chat__examples {
+  padding: 8px 12px;
+  border: 1px solid var(--color-blue-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.draft-chat__examples summary {
+  min-height: 44px;
+  padding-block: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.draft-chat__examples .draft-chat__notice {
+  margin-top: 8px;
+}
+
+.draft-chat__examples .btn {
+  white-space: normal;
+}

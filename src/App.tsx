@@ -9,6 +9,7 @@ import { HomePage } from './pages/HomePage';
 import { HotSeatingPage } from './pages/HotSeatingPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { LoginPage } from './pages/LoginPage';
+import { SavedChatbotChatPage } from './pages/SavedChatbotChatPage';
 import { MyPage } from './pages/MyPage';
 import { NicknameSetupPage } from './pages/NicknameSetupPage';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage';
@@ -37,6 +38,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <ChatWithCharactersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="chat/:chatbotId"
+              element={
+                <ProtectedRoute>
+                  <SavedChatbotChatPage />
                 </ProtectedRoute>
               }
             />

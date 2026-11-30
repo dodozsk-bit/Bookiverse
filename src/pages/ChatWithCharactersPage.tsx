@@ -135,9 +135,9 @@ function ChatbotGallery({ uid }: { uid: string }) {
                     </div>
                     <p className="character-card__intro">{chatbot.personality}</p>
                     <div className="chat-gallery-actions">
-                      <button type="button" className="btn btn-upcoming" disabled>
-                        <MessageCircle size={16} aria-hidden="true" /> 대화하기 (준비 중)
-                      </button>
+                      <Link className="btn btn-primary" to={`/chat/${encodeURIComponent(chatbot.id)}`} aria-label={`${chatbot.characterName}와 대화하기`}>
+                        <MessageCircle size={16} aria-hidden="true" /> 대화하기
+                      </Link>
                       <Link className="btn btn-secondary" to={`/create?edit=${encodeURIComponent(chatbot.id)}`} aria-label={`${chatbot.characterName} 챗봇 수정하기`}>
                         <Pencil size={16} aria-hidden="true" /> 수정하기
                       </Link>

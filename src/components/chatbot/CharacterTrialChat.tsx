@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { LoaderCircle, RotateCcw, Send, UserRound } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
 import { checkTrialChatAccess, sendTrialQuestion, TrialChatRequestError } from '../../services/trialChatService';
 import {
   TRIAL_HISTORY_TURNS,
@@ -11,18 +12,32 @@ import {
 interface ChatFailure {
   message: string;
   retryable: boolean;
+  signInRequired?: boolean;
 }
 
 type AccessState = { phase: 'checking' | 'allowed' } | { phase: 'denied'; failure: ChatFailure };
 
 function failureFor(error: unknown): ChatFailure {
   if (error instanceof TrialChatRequestError) {
-    return { message: error.message, retryable: error.status >= 500 || error.status === 429 };
+    return { message: error.message, retryable: error.status >= 500 || error.status === 429, signInRequired: error.status === 401 };
   }
   return { message: '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', retryable: true };
 }
 
-export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) {
+const QUESTION_EXAMPLES = [
+  '왜 그렇게 행동했어?',
+  '그때 어떤 기분이었어?',
+  '지금도 같은 생각이야?',
+  '다시 그때로 돌아간다면 어떻게 할 거야?',
+];
+
+export function CharacterTrialChat({ draft, chatbotId }: {
+  draft: CharacterChatbotDraft;
+  chatbotId?: string;
+}) {
+  const { logout } = useAuth();
+  const saved = chatbotId !== undefined;
+  const chatLabel = saved ? '인물과 대화' : '시험 대화';
   const [access, setAccess] = useState<AccessState>({ phase: 'checking' });
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [history, setHistory] = useState<TrialTurn[]>([]);
@@ -36,7 +51,7 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
 
   useEffect(() => {
     const controller = new AbortController();
-    void checkTrialChatAccess(controller.signal).then(
+    void checkTrialChatAccess(controller.signal, chatbotId).then(
       () => {
         if (!controller.signal.aborted) setAccess({ phase: 'allowed' });
       },
@@ -45,7 +60,7 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
       },
     );
     return () => controller.abort();
-  }, [accessAttempt]);
+  }, [accessAttempt, chatbotId]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -66,17 +81,17 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
     setSending(true);
 
     try {
-      const reply = await sendTrialQuestion({
-        draft,
-        question: trimmed,
-        history: history.slice(-TRIAL_HISTORY_TURNS),
-      }, controller.signal);
+      const turn = { question: trimmed, history: history.slice(-TRIAL_HISTORY_TURNS) };
+      const reply = await sendTrialQuestion(
+        chatbotId === undefined ? { ...turn, draft } : { ...turn, chatbotId },
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       setHistory((previous) => [...previous, { question: trimmed, reply }]);
       setPendingQuestion(null);
     } catch (error) {
       if (controller.signal.aborted) return;
-      if (error instanceof TrialChatRequestError && (error.status === 401 || error.status === 403)) {
+      if (error instanceof TrialChatRequestError && (error.status === 401 || error.status === 403 || (saved && error.status === 404))) {
         setAccess({ phase: 'denied', failure: failureFor(error) });
         setPendingQuestion(null);
       } else {
@@ -119,7 +134,7 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
       <header className="draft-chat__header">
         <span className="draft-profile__icon"><UserRound size={21} aria-hidden="true" /></span>
         <div>
-          <h3 id="draft-chat-heading">시험 대화 · {name}</h3>
+          <h3 id="draft-chat-heading">{chatLabel} · {name}</h3>
           <p>AI가 구현한 가상의 등장인물이에요. 실제 작품 내용과 다를 수 있어요.</p>
         </div>
         {(history.length > 0 || pendingQuestion || question) && (
@@ -129,10 +144,15 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
         )}
       </header>
 
-      {access.phase === 'checking' && <p role="status">시험 대화 이용 권한을 확인하고 있어요.</p>}
+      {access.phase === 'checking' && <p role="status">{chatLabel} 이용 권한을 확인하고 있어요.</p>}
       {access.phase === 'denied' && (
         <div className="draft-chat__notice">
           <p role="status">{access.failure.message}</p>
+          {saved && access.failure.signInRequired && (
+            <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
+              다시 로그인하기
+            </button>
+          )}
           {access.failure.retryable && (
             <button type="button" className="btn btn-secondary" onClick={() => {
               setAccess({ phase: 'checking' });
@@ -144,8 +164,13 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
 
       {access.phase === 'allowed' && (
         <>
-          <div ref={logRef} className="draft-chat__log" role="log" aria-label="시험 대화 내용" tabIndex={0}>
-            {history.length === 0 && !pendingQuestion && <p>책 속 이야기나 인물의 마음에 대해 질문해 보세요.</p>}
+          <div ref={logRef} className="draft-chat__log" role="log" aria-label={`${chatLabel} 내용`} tabIndex={0}>
+            {saved ? (
+              <div className="draft-chat__bubble">
+                <strong>{name}</strong>
+                <p>안녕! 내 이름은 {name}. 『{draft.bookTitle}』에 나와. 내 마음이나 내가 한 선택에 대해 궁금한 게 있니?</p>
+              </div>
+            ) : history.length === 0 && !pendingQuestion && <p>책 속 이야기나 인물의 마음에 대해 질문해 보세요.</p>}
             {history.map(({ question: asked, reply }, index) => (
               <div className="draft-chat__turn" key={index}>
                 <div className="draft-chat__bubble draft-chat__bubble--student">
@@ -179,6 +204,27 @@ export function CharacterTrialChat({ draft }: { draft: CharacterChatbotDraft }) 
                 requestAnimationFrame(() => questionRef.current?.focus());
               }}>질문 고치기</button>
             </div>
+          )}
+
+          {saved && (
+            <details className="draft-chat__examples">
+              <summary>어떤 질문을 해 볼까요?</summary>
+              <p>인물의 마음이나 선택이 궁금하다면 예시를 골라 내 말로 바꿔 보세요.</p>
+              <div className="draft-chat__notice">
+                {QUESTION_EXAMPLES.map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={!canCompose}
+                    onClick={() => {
+                      setQuestion(example);
+                      questionRef.current?.focus();
+                    }}
+                  >{example}</button>
+                ))}
+              </div>
+            </details>
           )}
 
           <form className="draft-chat__compose-form" onSubmit={submit}>
