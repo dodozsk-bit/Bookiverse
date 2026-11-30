@@ -1,137 +1,152 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, MessageCircle } from 'lucide-react';
+import { CharacterDraftInput } from '../components/chatbot/CharacterDraftInput';
+import { CharacterDraftReview } from '../components/chatbot/CharacterDraftReview';
 import {
-  BookOpen,
-  Compass,
-  HeartHandshake,
-  Lightbulb,
-  MessageSquareQuote,
-  Quote,
-  UserCheck,
-  WandSparkles,
-} from 'lucide-react';
+  DRAFT_STEPS,
+  EMPTY_CHARACTER_DRAFT,
+  draftFieldId,
+} from '../components/chatbot/characterDraftFields';
 import { PageHeader } from '../components/PageHeader';
-import { UpcomingNotice } from '../components/UpcomingNotice';
+import type { CharacterChatbotDraft, CharacterDraftField } from '../types/chatbot';
 import './CreateChatbotPage.css';
 
-const INTERPRETATION_STEPS = [
-  {
-    step: '01',
-    title: '책 제목',
-    hint: '어떤 이야기에서 만난 인물인가요?',
-    icon: BookOpen,
-    tone: 'beige',
-  },
-  {
-    step: '02',
-    title: '등장인물 이름',
-    hint: '내가 직접 대화해 보고 싶은 인물의 이름을 적어요.',
-    icon: UserCheck,
-    tone: 'sage',
-  },
-  {
-    step: '03',
-    title: '등장인물의 성격',
-    hint: '다정함, 호기심, 용기 등 내가 느낀 성격을 정리해요.',
-    icon: HeartHandshake,
-    tone: 'lavender',
-  },
-  {
-    step: '04',
-    title: '등장인물의 말투',
-    hint: '예의 바른 말투인지, 장난기 있는 말투인지 떠올려 봐요.',
-    icon: MessageSquareQuote,
-    tone: 'blue',
-  },
-  {
-    step: '05',
-    title: '등장인물이 처한 상황',
-    hint: '책 속에서 인물이 겪고 있는 사건이나 고민은 무엇인가요?',
-    icon: Compass,
-    tone: 'beige',
-  },
-  {
-    step: '06',
-    title: '등장인물의 행동과 생각',
-    hint: '그 상황에서 인물은 왜 그런 선택과 생각을 했을까요?',
-    icon: Lightbulb,
-    tone: 'sage',
-  },
-  {
-    step: '07',
-    title: '그렇게 생각한 이유 또는 책 속 근거',
-    hint: '책 속 장면이나 대사를 근거로 나의 해석을 설명해요.',
-    icon: Quote,
-    tone: 'lavender',
-  },
-] as const;
+type DraftStep = 0 | 1 | 2;
+type DraftErrors = Partial<Record<CharacterDraftField, string>>;
+
+const STEP_ICONS = [BookOpen, Lightbulb, MessageCircle];
 
 export function CreateChatbotPage() {
+  const [step, setStep] = useState<DraftStep>(0);
+  const [draft, setDraft] = useState<CharacterChatbotDraft>(EMPTY_CHARACTER_DRAFT);
+  const [errors, setErrors] = useState<DraftErrors>({});
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const nextFocus = useRef<CharacterDraftField | 'heading' | null>(null);
+  const hasDraft = Object.values(draft).some(Boolean);
+
+  useEffect(() => {
+    const focus = nextFocus.current;
+    nextFocus.current = null;
+    if (!focus) return;
+
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const target = focus === 'heading' ? headingRef.current : document.getElementById(draftFieldId(focus));
+    target?.focus({ preventScroll: true });
+  }, [step]);
+
+  useEffect(() => {
+    if (!hasDraft) return;
+
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [hasDraft]);
+
+  function goToStep(target: DraftStep, focus: CharacterDraftField | 'heading' = 'heading') {
+    nextFocus.current = focus;
+    setErrors({});
+    setStep(target);
+  }
+
+  function updateField(name: CharacterDraftField, value: string) {
+    setDraft((previous) => ({ ...previous, [name]: value }));
+    if (errors[name] && value.trim()) {
+      setErrors((previous) => ({ ...previous, [name]: undefined }));
+    }
+  }
+
+  function handleNext(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (step === 2) return;
+
+    const missing = DRAFT_STEPS[step].fields.filter(({ name }) => !draft[name].trim());
+    if (missing.length) {
+      setErrors(Object.fromEntries(missing.map(({ name }) => [
+        name,
+        name === 'textualEvidence' ? '그렇게 생각한 책 속 근거를 적어 주세요.' : '이 칸을 채워 주세요.',
+      ])));
+      document.getElementById(draftFieldId(missing[0].name))?.focus();
+      return;
+    }
+
+    goToStep(step === 0 ? 1 : 2);
+  }
+
+  function editField(name: CharacterDraftField) {
+    goToStep(DRAFT_STEPS[0].fields.some((field) => field.name === name) ? 0 : 1, name);
+  }
+
   return (
     <div className="page-stack">
       <PageHeader
         title="나만의 등장인물 챗봇 만들기"
-        description="책 속 등장인물은 어떤 생각을 하고, 어떤 말투로 이야기할까요? 내가 이해한 등장인물을 챗봇으로 만들어 보세요."
-        badgeText="입력 폼 및 AI 생성 준비 중"
+        description="책에서 만난 인물을 떠올리고, 내가 이해한 모습과 그 이유를 내 말로 적어 보세요."
       />
 
-      <UpcomingNotice
-        tone="sage"
-        title="챗봇 제작 기능을 준비하고 있어요"
-        description="다음 단계에서 아래 7가지 해석 항목을 직접 입력하고 나만의 등장인물 챗봇을 생성할 수 있도록 연결할 예정입니다."
-      />
+      <ol className="draft-progress" aria-label="챗봇 만들기 진행 단계" role="list">
+        {DRAFT_STEPS.map(({ label }, index) => {
+          const Icon = index < step ? Check : STEP_ICONS[index];
+          return (
+            <li key={label} aria-current={index === step ? 'step' : undefined}>
+              <span className="draft-progress__icon"><Icon size={20} aria-hidden="true" /></span>
+              <span><small>{index + 1}단계</small><strong>{label}</strong></span>
+            </li>
+          );
+        })}
+      </ol>
 
-      <section
-        className="create-preview surface-card"
-        aria-labelledby="create-guide-heading"
-      >
-        <div className="create-preview__header">
-          <div>
-            <h2 id="create-guide-heading" className="section-heading">
-              앞으로 입력할 등장인물 해석 항목
-            </h2>
-            <p className="create-preview__subtext">
-              책을 읽으며 떠올린 나의 생각을 바탕으로 챗봇의 성격을 설계하게 됩니다.
-            </p>
-          </div>
-          <span className="status-pill status-pill--beige">총 7단계 구성</span>
-        </div>
-
-        <ol className="interpretation-grid">
-          {INTERPRETATION_STEPS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <li key={item.step} className="interpretation-card">
-                <div className="interpretation-card__top">
-                  <span
-                    className={`interpretation-card__icon interpretation-card__icon--${item.tone}`}
-                    aria-hidden="true"
-                  >
-                    <Icon size={20} strokeWidth={2} />
-                  </span>
-                  <span className="interpretation-card__step">
-                    STEP {item.step}
-                  </span>
-                </div>
-                <h3 className="interpretation-card__title">{item.title}</h3>
-                <p className="interpretation-card__hint">{item.hint}</p>
-                <div className="interpretation-card__placeholder" aria-hidden="true">
-                  입력 칸이 여기에 표시될 예정입니다
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-
-        <div className="create-preview__footer">
-          <p className="create-preview__footer-note">
-            현재는 기본 화면 구성 단계로, 실제 입력과 저장은 아직 동작하지 않습니다.
+      <section className="draft-panel surface-card" aria-labelledby="draft-heading">
+        <header>
+          <h2 id="draft-heading" ref={headingRef} tabIndex={-1} className="section-heading">
+            {DRAFT_STEPS[step].title}
+          </h2>
+          <p className="draft-leave-note">
+            다른 페이지로 이동하거나 새로고침하면 작성한 내용이 사라질 수 있어요.
           </p>
-          <button type="button" className="btn btn-upcoming" disabled>
-            <WandSparkles size={18} aria-hidden="true" />
-            <span>챗봇 생성하기 (준비 중)</span>
-          </button>
-        </div>
+        </header>
+
+        {step === 2 ? (
+          <>
+            <CharacterDraftReview draft={draft} onEdit={editField} onRevise={() => goToStep(1)} />
+            <div className="draft-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => goToStep(1)}>
+                <ArrowLeft size={17} aria-hidden="true" /> 이전 단계
+              </button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={handleNext} noValidate>
+            <div className="draft-fields">
+              {DRAFT_STEPS[step].fields.map((field) => (
+                <CharacterDraftInput
+                  key={field.name}
+                  field={field}
+                  value={draft[field.name]}
+                  error={errors[field.name]}
+                  onChange={updateField}
+                />
+              ))}
+            </div>
+            {Object.values(errors).some(Boolean) && (
+              <p className="draft-error" role="alert">아직 비어 있는 필수 항목을 채워 주세요.</p>
+            )}
+            <div className="draft-actions">
+              {step === 1 && (
+                <button type="button" className="btn btn-secondary" onClick={() => goToStep(0)}>
+                  <ArrowLeft size={17} aria-hidden="true" /> 이전 단계
+                </button>
+              )}
+              <button type="submit" className="btn btn-primary">
+                {step === 0 ? '다음 단계' : '인물 프로필 보기'} <ArrowRight size={17} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );
 }
-

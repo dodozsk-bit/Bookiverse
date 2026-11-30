@@ -6,7 +6,7 @@ Bookiverse는 독자반응이론을 기반으로 한 초등학생 대상 AI 독�
 
 | 기능 | 현재 구현 | 개발 예정 |
 | --- | --- | --- |
-| 등장인물 AI 챗봇 만들기 | 등장인물 해석을 입력하는 화면 | AI 응답 생성, 챗봇 저장과 공유 |
+| 등장인물 AI 챗봇 만들기 | 3단계 해석 작성, 인물 프로필 검토, 개발자 계정의 AI 시험 대화 | 챗봇 저장과 공유 |
 | 챗봇과 대화하기 | 등장인물 챗봇 탐색 화면 | 실제 AI 대화 |
 | 우리들의 서재 | 내 서재와 공유 서재 화면 | 챗봇과 독서 기록 저장·공유 |
 | 디지털 핫시팅 | 활동 안내와 예시 화면 | 핫시팅 방 생성과 참여 |
@@ -41,3 +41,49 @@ npm run dev
 ```
 
 터미널에 표시되는 주소에서 앱을 엽니다. 프로덕션 빌드는 `npm run build`, 린트 검사는 `npm run lint`로 실행합니다.
+
+### AI 시험 대화 로컬 실행
+
+1. Firebase에서 Google 로그인으로 가입한 개발자 테스트 계정의 `users/{uid}` 문서에 관리자 권한으로 `role: teacher`를 설정합니다.
+2. 루트 `.env.local`에 다음 서버용 변수를 설정합니다. Vercel에서도 시험 대화를 실행할 환경에 같은 이름으로 등록합니다. 서버용 변수에는 `VITE_`를 붙이지 않습니다.
+
+   | 변수 | 설정 내용 |
+   | --- | --- |
+   | `OPENAI_API_KEY` | 기존 OpenAI 서버용 API 키 |
+   | `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON` | 웹 앱과 같은 Firebase 프로젝트의 서비스 계정 JSON 전체를 한 줄 문자열로 설정 |
+   | `TRIAL_CHAT_TEST_UIDS` | 서버에서 허용할 개발자 테스트 계정의 Firebase UID. 여러 개면 쉼표로 구분 |
+   | `OPENAI_CHAT_MODEL` | 선택 항목. 기본값은 `gpt-5.4-mini` |
+
+   서비스 계정에는 Firebase Authentication 사용자 조회와 Firestore 읽기·쓰기 권한이 필요합니다. 로컬 환경 파일에는 한 줄 JSON 전체를 작은따옴표로 감싸고, JSON 내부의 개인 키 줄바꿈은 이스케이프된 형태 그대로 둡니다. Vercel 설정에는 JSON 값만 붙여넣습니다. 서비스 계정 JSON 파일은 저장소 밖에 보관합니다.
+
+3. 같은 프로젝트의 `npm run dev`나 기존 Vercel 개발 서버를 종료한 뒤 아래 명령을 실행합니다. Node가 루트 `.env.local`을 읽어 Vercel CLI와 로컬 함수에 전달합니다. `--local`은 로컬 설정으로 실행합니다. `http://localhost:3000`에서 Google 로그인 후 챗봇 만들기 3단계를 진행합니다.
+
+   ```sh
+   npm ci
+   npx --package=vercel -c 'node --env-file=.env.local "$(command -v vercel)" dev --local --listen 127.0.0.1:3000'
+   ```
+
+서버는 허용 목록에 있는 교사 계정을 매 요청마다 검증합니다. 유효한 대화 요청은 계정별로 최근 1분에 5회, 최근 24시간에 30회까지 처리합니다. Firestore의 `_trialChatLimits`에는 호출 제한용 타임스탬프만 저장합니다. 대화 내용은 브라우저에서 유지하고, Responses API에는 `store: false`를 설정합니다. 서버 API 테스트는 `node --experimental-strip-types --test tests/trialChat.test.ts`로 실행할 수 있습니다.
+
+## Vercel 배포 준비
+
+Vercel 프로젝트의 **Settings → Environment Variables**에서 실제로 시험할 배포 환경(Preview 또는 Production)에 다음 값을 설정합니다.
+
+| 구분 | 변수 |
+| --- | --- |
+| Firebase 웹 설정 필수 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` |
+| Firebase 웹 설정 선택 | `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_MEASUREMENT_ID` |
+| 시험 대화 서버 필수 | `OPENAI_API_KEY`, `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON`, `TRIAL_CHAT_TEST_UIDS` |
+| 시험 대화 서버 선택 | `OPENAI_CHAT_MODEL` (기본값 `gpt-5.4-mini`) |
+
+Firebase Authentication의 승인된 도메인에 사용할 배포 호스트를 등록합니다. Firestore에는 [firestore.rules](firestore.rules)의 규칙을 적용합니다. Vercel은 `/api/chat`을 서버 함수로 처리하고, 페이지 직접 접속에 필요한 SPA rewrite는 API와 정적 파일을 제외합니다. 배포 후 챗봇 만들기 URL을 직접 열어 로그인 화면이 표시되는지, 테스트 계정으로 STEP 3에서 답변이 오는지, 허용 목록에 없는 계정에는 이용 제한이 표시되는지 확인합니다.
+
+배포 전 아래 검사를 실행합니다.
+
+```sh
+npm ci
+npm audit
+npm run build
+npm run lint
+node --experimental-strip-types --test tests/trialChat.test.ts
+```

@@ -1,4 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
+import type { CharacterChatbotDraft } from './chatbot';
+
+export type { CharacterChatbotDraft } from './chatbot';
 
 export type ActivityTone = 'sage' | 'lavender' | 'beige' | 'blue';
 
@@ -42,16 +45,6 @@ export interface UserDocument {
 export interface FutureClassroomScopedFields {
   managedClassIds?: string[];
   enrolledClassIds?: string[];
-}
-
-export interface CharacterChatbotDraft {
-  bookTitle: string;
-  characterName: string;
-  personality: string;
-  speechStyle: string;
-  situation: string;
-  actionsAndThoughts: string;
-  textualEvidence: string;
 }
 
 export interface CharacterChatbot extends CharacterChatbotDraft {
