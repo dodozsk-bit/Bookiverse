@@ -37,3 +37,11 @@ export interface TrialChatRequest {
   history: TrialTurn[];
   question: string;
 }
+
+export type SavedCharacterChatbot = CharacterChatbotDraft & {
+  id: string;
+  ownerId: string;
+  visibility: 'private';
+  createdAt: import('firebase/firestore').Timestamp;
+  updatedAt: import('firebase/firestore').Timestamp;
+};

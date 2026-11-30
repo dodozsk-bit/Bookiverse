@@ -52,6 +52,54 @@ service cloud.firestore {
       allow update: if isOwner(userId) && isValidProfileUpdate(userId);
     }
 
+    function validChatbotText(value, limit) {
+      return value is string
+        && value.size() > 0
+        && value.size() <= limit
+        && value == value.trim();
+    }
+
+    function validChatbot(data) {
+      let fields = [
+        'ownerId', 'visibility', 'createdAt', 'updatedAt',
+        'bookTitle', 'characterName', 'selectionReason', 'personality',
+        'speechStyle', 'situation', 'actionsAndThoughts', 'textualEvidence'
+      ];
+      return data.keys().hasAll(fields)
+        && data.keys().hasOnly(fields)
+        && data.ownerId is string
+        && data.visibility == 'private'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && validChatbotText(data.bookTitle, 80)
+        && validChatbotText(data.characterName, 40)
+        && validChatbotText(data.selectionReason, 300)
+        && validChatbotText(data.personality, 300)
+        && validChatbotText(data.speechStyle, 300)
+        && validChatbotText(data.situation, 300)
+        && validChatbotText(data.actionsAndThoughts, 300)
+        && validChatbotText(data.textualEvidence, 500);
+    }
+
+    match /chatbots/{chatbotId} {
+      allow get, list, delete: if isOwner(resource.data.ownerId);
+
+      allow create: if isOwner(request.resource.data.ownerId)
+        && validChatbot(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isOwner(resource.data.ownerId)
+        && validChatbot(request.resource.data)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /_trialChatLimits/{limitId} {
+      allow read, write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, MessageCircle } from 'lucide-react';
 import { CharacterDraftInput } from '../components/chatbot/CharacterDraftInput';
 import { CharacterDraftReview } from '../components/chatbot/CharacterDraftReview';
@@ -7,6 +8,8 @@ import {
   EMPTY_CHARACTER_DRAFT,
   draftFieldId,
 } from '../components/chatbot/characterDraftFields';
+import { useAuth } from '../contexts/AuthContext';
+import { getOwnChatbot, saveOwnChatbot } from '../services/chatbotService';
 import { PageHeader } from '../components/PageHeader';
 import type { CharacterChatbotDraft, CharacterDraftField } from '../types/chatbot';
 import './CreateChatbotPage.css';
@@ -16,13 +19,78 @@ type DraftErrors = Partial<Record<CharacterDraftField, string>>;
 
 const STEP_ICONS = [BookOpen, Lightbulb, MessageCircle];
 
+interface ChatbotEditorProps {
+  uid: string;
+  chatbotId?: string;
+}
+
 export function CreateChatbotPage() {
+  const { firebaseUser } = useAuth();
+  const [params] = useSearchParams();
+  const chatbotId = params.get('edit') ?? undefined;
+  if (!firebaseUser) return null;
+  return <ChatbotEditor key={JSON.stringify([firebaseUser.uid, chatbotId])} uid={firebaseUser.uid} chatbotId={chatbotId} />;
+}
+
+function ChatbotEditor({ uid, chatbotId }: ChatbotEditorProps) {
+  if (chatbotId === undefined) return <ChatbotForm uid={uid} initialDraft={EMPTY_CHARACTER_DRAFT} />;
+  return <EditChatbot uid={uid} chatbotId={chatbotId} />;
+}
+
+function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
+  const [draft, setDraft] = useState<CharacterChatbotDraft | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void getOwnChatbot(uid, chatbotId).then(
+      (saved) => { if (active) setDraft(saved); },
+      () => { if (active) setHasError(true); },
+    );
+    return () => { active = false; };
+  }, [uid, chatbotId, attempt]);
+
+  if (draft) return <ChatbotForm uid={uid} chatbotId={chatbotId} initialDraft={draft} />;
+
+  return (
+    <div className="page-stack">
+      <PageHeader title="등장인물 챗봇 수정하기" description="저장한 인물의 이야기를 다시 살펴봐요." />
+      <section className="draft-panel surface-card">
+        {hasError ? (
+          <>
+            <p role="alert">챗봇을 불러오지 못했어요. 내 챗봇 목록을 확인하거나 다시 시도해 주세요.</p>
+            <div className="draft-save__actions">
+              <Link to="/chat" className="btn btn-secondary">내 챗봇 목록</Link>
+              <button type="button" className="btn btn-primary" onClick={() => {
+                setHasError(false);
+                setAttempt((previous) => previous + 1);
+              }}>다시 시도하기</button>
+            </div>
+          </>
+        ) : <p role="status">저장한 챗봇을 불러오고 있어요…</p>}
+      </section>
+    </div>
+  );
+}
+
+function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { initialDraft: CharacterChatbotDraft }) {
+  const navigate = useNavigate();
+  const saveInFlight = useRef(false);
+  const active = useRef(true);
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [step, setStep] = useState<DraftStep>(0);
-  const [draft, setDraft] = useState<CharacterChatbotDraft>(EMPTY_CHARACTER_DRAFT);
+  const [draft, setDraft] = useState<CharacterChatbotDraft>(initialDraft);
   const [errors, setErrors] = useState<DraftErrors>({});
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nextFocus = useRef<CharacterDraftField | 'heading' | null>(null);
-  const hasDraft = Object.values(draft).some(Boolean);
+  const hasDraft = Object.entries(draft).some(([name, value]) => value !== initialDraft[name as CharacterDraftField]);
+
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   useEffect(() => {
     const focus = nextFocus.current;
@@ -47,7 +115,9 @@ export function CreateChatbotPage() {
   }, [hasDraft]);
 
   function goToStep(target: DraftStep, focus: CharacterDraftField | 'heading' = 'heading') {
+    if (saveInFlight.current) return;
     nextFocus.current = focus;
+    setSaveFailed(false);
     setErrors({});
     setStep(target);
   }
@@ -76,6 +146,24 @@ export function CreateChatbotPage() {
     goToStep(step === 0 ? 1 : 2);
   }
 
+  async function save() {
+    if (saveInFlight.current) return;
+    saveInFlight.current = true;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      await saveOwnChatbot(uid, draft, chatbotId);
+      if (active.current) navigate('/chat', { replace: true, state: { chatbotSaved: true } });
+    } catch {
+      if (active.current) {
+        setSaveFailed(true);
+        setSaving(false);
+      }
+    } finally {
+      saveInFlight.current = false;
+    }
+  }
+
   function editField(name: CharacterDraftField) {
     goToStep(DRAFT_STEPS[0].fields.some((field) => field.name === name) ? 0 : 1, name);
   }
@@ -83,7 +171,7 @@ export function CreateChatbotPage() {
   return (
     <div className="page-stack">
       <PageHeader
-        title="나만의 등장인물 챗봇 만들기"
+        title={chatbotId ? '등장인물 챗봇 수정하기' : '나만의 등장인물 챗봇 만들기'}
         description="책에서 만난 인물을 떠올리고, 내가 이해한 모습과 그 이유를 내 말로 적어 보세요."
       />
 
@@ -111,9 +199,16 @@ export function CreateChatbotPage() {
 
         {step === 2 ? (
           <>
-            <CharacterDraftReview draft={draft} onEdit={editField} onRevise={() => goToStep(1)} />
+            <CharacterDraftReview
+              draft={draft}
+              onEdit={editField}
+              onRevise={() => goToStep(1)}
+              onSave={() => void save()}
+              saving={saving}
+              saveFailed={saveFailed}
+            />
             <div className="draft-actions">
-              <button type="button" className="btn btn-secondary" onClick={() => goToStep(1)}>
+              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => goToStep(1)}>
                 <ArrowLeft size={17} aria-hidden="true" /> 이전 단계
               </button>
             </div>

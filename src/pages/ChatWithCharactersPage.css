@@ -1,158 +1,122 @@
-.chat-gallery-controls {
+.chat-gallery-controls,
+.chat-gallery-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.card-blueprint {
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.card-blueprint__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.card-blueprint__subtext {
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
-  margin-top: 4px;
-}
-
-.card-blueprint__grid {
-  display: grid;
-  grid-template-columns: 1.3fr 1fr;
-  gap: 18px;
-  align-items: stretch;
-}
-
-.character-card-preview {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface-paper);
-  border: 1px dashed var(--color-lavender-border);
-}
-
-.character-card-preview__top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.character-card-preview__avatar {
-  width: 60px;
-  height: 60px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-lavender);
-  color: var(--color-lavender-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.character-card-preview__identity {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.character-card-preview__name {
-  font-size: 1.08rem;
-  font-weight: 700;
-  color: var(--color-text);
-}
-
-.character-card-preview__book {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.85rem;
-  color: var(--color-text-muted);
-}
-
-.character-card-preview__intro {
-  font-size: 0.9rem;
-  color: var(--color-text-secondary);
-  line-height: 1.6;
-  padding: 12px 14px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
-  border: 1px solid var(--color-border);
-}
-
-.character-card-preview__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
   gap: 10px;
 }
 
-.character-card-preview__creator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.85rem;
+.chat-gallery-controls {
+  justify-content: space-between;
+}
+
+.chat-gallery-search {
+  display: grid;
+  gap: 4px;
+  width: min(100%, 300px);
+  font-size: 0.9rem;
   font-weight: 600;
+}
+
+.chat-gallery-search > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.chat-gallery-search input {
+  min-width: 0;
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+}
+
+.chat-gallery-status {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-sage-tint);
+}
+
+.chat-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+
+.character-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+
+.character-card__top,
+.character-card__book {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.character-card__book {
+  gap: 6px;
   color: var(--color-text-secondary);
 }
 
-.card-blueprint__checklist {
-  padding: 20px;
-  border-radius: var(--radius-md);
-  background-color: var(--color-lavender-soft);
-  border: 1px solid var(--color-lavender-border);
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.character-card__book svg {
+  flex-shrink: 0;
 }
 
-.card-blueprint__list-title {
-  font-size: 0.98rem;
-  font-weight: 700;
+.character-card__avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  background: var(--color-lavender);
   color: var(--color-lavender-text);
 }
 
-.card-blueprint__list {
-  display: grid;
-  gap: 8px;
+.character-card__intro {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-paper);
+  color: var(--color-text-secondary);
+  white-space: pre-wrap;
 }
 
-.card-blueprint__list li {
-  position: relative;
-  padding-left: 16px;
-  font-size: 0.9rem;
+.chat-gallery-actions .btn {
+  padding-inline: 12px;
+}
+
+.chat-delete-dialog {
+  width: min(calc(100% - 32px), 440px);
+  padding: 20px;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
-.card-blueprint__list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.58em;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background-color: var(--color-sage);
+.chat-delete-dialog::backdrop {
+  background: rgb(52 77 64 / 45%);
 }
 
-@media (max-width: 860px) {
-  .card-blueprint__grid {
-    grid-template-columns: 1fr;
-  }
+.chat-delete-dialog p {
+  margin-block: 8px;
 }
 
+.chat-delete-dialog .chat-gallery-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
