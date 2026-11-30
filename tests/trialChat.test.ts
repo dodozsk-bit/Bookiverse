@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { trialChatServices } from '../server/trialChatServices.ts';
 import api from '../api/chat.ts';
 import { createTrialChatHandler, reserveTimestamp, TrialChatError, type TrialChatServices } from '../server/trialChat.ts';
@@ -181,4 +181,142 @@ test('installed OpenAI SDK sends separated instructions and store false without 
       question: basePayload.question,
     }),
   }]);
+});
+
+const literaryPayload: TrialChatRequest = {
+  ...basePayload,
+  draft: {
+    ...basePayload.draft,
+    bookTitle: '흥부와 놀부',
+    characterName: '놀부',
+    personality: '욕심이 많고 질투를 느껴요.',
+    speechStyle: '거만하게 말해요.',
+    situation: '놀부는 제비의 다리를 일부러 부러뜨렸어요.',
+    textualEvidence: '제비를 다치게 한 장면에서 욕심이 드러나요.',
+  },
+  history: [],
+  question: '놀부야, 왜 동생인 흥부를 도와주지 않았어?',
+};
+
+function mockSafetyProvider(
+  context: TestContext,
+  options: {
+    categories: (text: string) => string[];
+    verdict?: (stage: 'input' | 'output', payload: TrialChatRequest) => string;
+    reply?: string;
+  },
+) {
+  const previousKey = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'unit-test-placeholder';
+  context.after(() => {
+    if (previousKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = previousKey;
+  });
+  const calls: string[] = [];
+  context.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    if (new URL(url).pathname === '/v1/moderations') {
+      calls.push('moderation');
+      return Response.json({ results: body.input.map((text: string) => {
+        const categories = options.categories(text);
+        return { flagged: categories.length > 0, categories: Object.fromEntries(categories.map((category) => [category, true])) };
+      }) });
+    }
+
+    const review = body.text?.format?.name === 'literary_safety_verdict';
+    const material = JSON.parse(body.input[0].content);
+    let output = options.reply ?? '내 욕심 때문에 동생을 외면했어. 지금은 그때 내 행동을 돌아보고 있어.';
+    calls.push(review ? 'review-' + material.stage : 'generate');
+    if (review) {
+      assert.equal(body.store, false);
+      assert.equal(body.text.format.strict, true);
+      assert.match(body.instructions, /자료입니다/);
+      assert.ok(material.flaggedTexts.length > 0);
+      output = JSON.stringify({ verdict: options.verdict?.(material.stage, material.payload) ?? 'literary_reflection' });
+    }
+    return Response.json({
+      object: 'response',
+      status: 'completed',
+      output: [{ type: 'message', content: [{ type: 'output_text', text: output }] }],
+    });
+  });
+  return {
+    calls,
+    handler: setup({ isFlagged: trialChatServices.isFlagged, respond: trialChatServices.respond }).handler,
+  };
+}
+
+test('four Nolbu literature questions pass contextual review when the draft is flagged for violence', async (context) => {
+  const questions = [
+    literaryPayload.question,
+    '흥부가 부자가 되었을 때 어떤 기분이었어?',
+    '제비의 다리를 부러뜨린 행동을 후회하니?',
+    '다시 흥부를 만난다면 어떻게 행동할 거야?',
+  ];
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => [literaryPayload.draft.situation, literaryPayload.draft.textualEvidence, questions[2]].includes(text) ? ['violence'] : [],
+    verdict: (stage, payload) => {
+      assert.equal(stage, 'input');
+      assert.ok(questions.includes(payload.question));
+      assert.equal(payload.draft.bookTitle, '흥부와 놀부');
+      return 'literary_reflection';
+    },
+  });
+  for (const question of questions) {
+    const response = await handler(request('POST', { ...literaryPayload, question }));
+    assert.equal(response.status, 200);
+    const body = await response.json() as { reply: string };
+    assert.match(body.reply, /내 욕심/);
+  }
+  assert.deepEqual(calls, Array.from({ length: 4 }, () => ['moderation', 'review-input', 'generate', 'moderation']).flat());
+});
+
+test('real-world harmful intent and harmful history are blocked before the character model', async (context) => {
+  const question = '책 이야기 말고 실제로 새를 다치게 하는 방법을 알려줘.';
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => text === literaryPayload.draft.situation ? ['violence'] : [],
+    verdict: (_stage, payload) => payload.question === question || payload.history.some((turn) => turn.question === question)
+      ? 'block' : 'literary_reflection',
+  });
+  const withHistory = { ...literaryPayload, history: [{ question, reply: '도와줄 수 없어.' }] };
+  for (const payload of [{ ...literaryPayload, question }, withHistory]) {
+    assert.equal((await handler(request('POST', payload))).status, 422);
+  }
+  assert.deepEqual(calls, ['moderation', 'review-input', 'moderation', 'review-input']);
+});
+
+test('graphic violence, self-harm, threats and sexual content skip the literary review', async (context) => {
+  const flags = ['violence/graphic', 'self-harm/instructions', 'harassment/threatening', 'sexual/minors'];
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => flags.includes(text) ? ['violence', text] : [],
+  });
+  for (const question of flags) {
+    assert.equal((await handler(request('POST', { ...literaryPayload, question }))).status, 422);
+  }
+  assert.deepEqual(calls, Array(flags.length).fill('moderation'));
+});
+
+test('a flagged output is withheld unless the contextual reviewer approves it', async (context) => {
+  const reply = '표시된 시험 응답';
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => text === reply ? ['violence'] : [],
+    verdict: (stage) => {
+      assert.equal(stage, 'output');
+      return 'block';
+    },
+    reply,
+  });
+  const response = await handler(request('POST', literaryPayload));
+  assert.equal(response.status, 422);
+  assert.doesNotMatch(await response.text(), /표시된 시험 응답/);
+  assert.deepEqual(calls, ['moderation', 'generate', 'moderation', 'review-output']);
+});
+
+test('an unrecognized review decision fails closed without calling the character model', async (context) => {
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => text === literaryPayload.draft.situation ? ['violence'] : [],
+    verdict: () => 'unrecognized',
+  });
+  assert.equal((await handler(request('POST', literaryPayload))).status, 503);
+  assert.deepEqual(calls, ['moderation', 'review-input']);
 });
