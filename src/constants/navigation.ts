@@ -60,6 +60,13 @@ export const NAV_ITEMS: NavItem[] = [
     icon: Users,
   },
   {
+    id: 'classes',
+    label: '나의 학급',
+    mobileLabel: '학급',
+    path: '/classes',
+    icon: School,
+  },
+  {
     id: 'mypage',
     label: '마이페이지',
     mobileLabel: '마이',
@@ -78,7 +85,7 @@ export const TEACHER_NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'teacher-classes',
-    label: '학급 관리',
+    label: '나의 학급',
     mobileLabel: '학급',
     path: '/teacher/classes',
     icon: School,

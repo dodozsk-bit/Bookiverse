@@ -1,0 +1,77 @@
+.classes-page,
+.classes-card,
+.classes-list {
+  display: grid;
+  gap: var(--space-4, 1rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.classes-card {
+  padding: clamp(1rem, 4vw, 1.5rem);
+  justify-items: start;
+}
+
+.classes-card :is(h2, p) {
+  margin: 0;
+}
+
+.classes-card p:empty {
+  display: none;
+}
+
+.classes-card label {
+  font-weight: 700;
+}
+
+.classes-card input {
+  width: min(100%, 26rem);
+  padding: .7rem .85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font: inherit;
+}
+
+.classes-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.classes-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  padding: 1rem;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.classes-link:hover {
+  background: var(--color-sage-soft);
+  text-decoration: underline;
+}
+
+.classes-back {
+  justify-self: start;
+}
+
+.classes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+
+.classes-code {
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+
+.classes-roster {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}

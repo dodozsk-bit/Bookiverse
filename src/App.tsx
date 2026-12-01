@@ -4,6 +4,7 @@ import { TeacherRoute } from './components/Auth/TeacherRoute';
 import { AppLayout } from './components/Layout/AppLayout';
 import { AuthProvider } from './contexts/AuthContext';
 import { ChatWithCharactersPage } from './pages/ChatWithCharactersPage';
+import { ClassesPage } from './pages/ClassesPage';
 import { CreateChatbotPage } from './pages/CreateChatbotPage';
 import { HomePage } from './pages/HomePage';
 import { HotSeatingPage } from './pages/HotSeatingPage';
@@ -74,6 +75,8 @@ function App() {
               }
             />
 
+            <Route path="classes/:classId?" element={<ProtectedRoute><ClassesPage /></ProtectedRoute>} />
+
             {/* 교사 전용 라우트 */}
             <Route
               path="teacher"
@@ -84,10 +87,10 @@ function App() {
               }
             />
             <Route
-              path="teacher/classes"
+              path="teacher/classes/:classId?"
               element={
                 <TeacherRoute>
-                  <TeacherManagementPage sectionKey="classes" />
+                  <ClassesPage />
                 </TeacherRoute>
               }
             />

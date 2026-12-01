@@ -10,7 +10,7 @@ Bookiverse는 독자반응이론을 기반으로 한 초등학생 대상 AI 독�
 | 챗봇과 대화하기 | 등장인물 챗봇 탐색 화면 | 실제 AI 대화 |
 | 우리들의 서재 | 내 서재와 공유 서재 화면 | 챗봇과 독서 기록 저장·공유 |
 | 디지털 핫시팅 | 활동 안내와 예시 화면 | 핫시팅 방 생성과 참여 |
-| 교사용 학급 관리 | 교사 대시보드와 학급·학생·챗봇·독서 기록·핫시팅 관리 화면 | 학급 생성, 학생 소속 관리, 활동 데이터 조회와 관리 |
+| 학급 | 교사의 학급 생성·참여 코드 복사·학생 명단 조회, 학생의 코드 가입·내 학급 조회 | 학급 내 독서 활동 및 챗봇 공유 |
 
 Google 로그인, 닉네임·아바타 설정과 수정, Firestore 프로필 저장을 구현했습니다. 최초 프로필은 학생 권한으로 생성되며, 프로젝트 관리자가 Firebase Console에서 교사 권한을 부여합니다. 교사만 교사용 화면과 학생·교사 모드 전환을 이용할 수 있습니다. Firestore 규칙은 본인 프로필에 대한 접근과 허용된 필드 수정을 제한하며, 클라이언트의 권한 변경을 차단합니다.
 
@@ -41,6 +41,27 @@ npm run dev
 ```
 
 터미널에 표시되는 주소에서 앱을 엽니다. 프로덕션 빌드는 `npm run build`, 린트 검사는 `npm run lint`로 실행합니다.
+
+### 학급 기능 로컬 실행
+
+1. 테스트용 Firebase 프로젝트의 웹 설정과 같은 프로젝트의 서버용 `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON`을 루트 `.env.local`에 설정합니다. Firebase Authentication에서 Google 로그인을 활성화하고 승인된 도메인에 `localhost`를 추가합니다.
+2. Firestore의 Rules에 저장소의 `firestore.rules`를 적용합니다. 기존 콘솔 규칙에 별도 변경이 있다면 학급 관련 규칙을 병합합니다. Firestore의 Indexes → Single Field에서 컬렉션 그룹 `classMemberships`, 필드 `studentUid`, 범위 Collection group, 방향 Ascending 인덱스를 추가하고 준비될 때까지 기다립니다. CLI를 사용한다면 `firebase.json`과 `firestore.indexes.json`을 사용하며, 기존 원격 인덱스 정의를 보존합니다.
+3. `npm ci`를 실행한 뒤 Vercel 로컬 개발 서버를 실행합니다. 학급 화면은 같은 서버에서 제공하는 `/api/classes`를 사용합니다.
+
+   ```sh
+   npx --package=vercel -c 'node --env-file=.env.local "$(command -v vercel)" dev --local --listen 127.0.0.1:3000'
+   ```
+
+4. 브라우저에서 `http://localhost:3000`을 엽니다. 테스트 계정 두 개로 Google 로그인과 닉네임 설정을 완료합니다. Firebase Console에서 교사로 사용할 계정의 `users/{uid}.role`을 `teacher`로 변경한 후 해당 계정으로 다시 로그인합니다.
+5. 교사 계정에서 **나의 학급 → 학급 만들기**로 학급을 만들고 코드를 복사합니다. 학생 계정에서 공백이나 소문자를 섞은 코드로 가입한 뒤, 같은 코드를 다시 입력하고 없는 코드도 입력해 봅니다. 학생 목록과 상세 화면을 확인하고, 교사 상세 화면에 학생의 닉네임이 한 번만 표시되는지 확인합니다.
+
+Vercel에서는 환경별 웹 Firebase 설정과 서버용 서비스 계정이 같은 Firebase 프로젝트를 가리키도록 설정합니다. 기존 서버용 환경변수를 재사용하며 학급 기능에 별도 변수는 필요 없습니다.
+
+Firebase CLI와 Java 21이 준비되어 있으면 격리된 데모 프로젝트에서 API와 Firestore 규칙을 검증할 수 있습니다.
+
+```sh
+firebase emulators:exec --project demo-bookiverse-classes --only auth,firestore 'node --experimental-strip-types --test tests/classes.emulator.test.ts'
+```
 
 ### AI 시험 대화 로컬 실행
 

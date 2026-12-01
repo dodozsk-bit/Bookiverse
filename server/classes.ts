@@ -1,0 +1,139 @@
+import { randomInt } from 'node:crypto';
+import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const CLASS_ID = /^[a-zA-Z0-9]{20}$/;
+
+export class ClassError extends Error {
+  status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function unavailableClass() {
+  return new ClassError(404, '볼 수 있는 학급을 찾지 못했어요.');
+}
+
+async function getRole(db: Firestore, uid: string, transaction?: Transaction) {
+  const ref = db.collection('users').doc(uid);
+  const profile = await (transaction ? transaction.get(ref) : ref.get());
+  const role: unknown = profile.get('role');
+  if (profile.get('uid') !== uid || (role !== 'student' && role !== 'teacher')) {
+    throw new ClassError(403, '닉네임을 설정한 뒤 학급 기능을 이용해 주세요.');
+  }
+  return role;
+}
+
+function requireRole(actual: string, expected: 'teacher' | 'student') {
+  if (actual !== expected) {
+    throw new ClassError(403, expected === 'teacher'
+      ? '선생님만 학급을 만들 수 있어요.'
+      : '학생 계정으로 학급에 참여해 주세요.');
+  }
+}
+
+export async function listClasses(db: Firestore, uid: string) {
+  const role = await getRole(db, uid);
+  const classes = db.collection('classes');
+  if (role === 'teacher') {
+    const owned = await classes.where('teacherUid', '==', uid).get();
+    return owned.docs.map((doc) => ({ id: doc.id, name: doc.get('name') as string }));
+  }
+
+  const memberships = await db.collectionGroup('classMemberships')
+    .where('studentUid', '==', uid).get();
+  const refs = memberships.docs.map((doc) => classes.doc(doc.get('classId')));
+  const joined = refs.length ? await db.getAll(...refs) : [];
+  return joined.filter((doc) => doc.exists)
+    .map((doc) => ({ id: doc.id, name: doc.get('name') as string }));
+}
+
+export async function getClassDetails(db: Firestore, uid: string, classId: string) {
+  const role = await getRole(db, uid);
+  if (!CLASS_ID.test(classId)) throw unavailableClass();
+
+  const ref = db.collection('classes').doc(classId);
+  const members = ref.collection('classMemberships');
+  if (role === 'student' && !(await members.doc(uid).get()).exists) throw unavailableClass();
+
+  const classroom = await ref.get();
+  if (!classroom.exists || (role === 'teacher' && classroom.get('teacherUid') !== uid)) {
+    throw unavailableClass();
+  }
+
+  const result = { id: ref.id, name: classroom.get('name') as string };
+  if (role === 'student') return result;
+
+  const roster = await members.get();
+  const profileRefs = roster.docs.map((doc) => db.collection('users').doc(doc.id));
+  const profiles = profileRefs.length ? await db.getAll(...profileRefs) : [];
+  const students = profiles.map((profile) => {
+    const nickname: unknown = profile.get('nickname');
+    return typeof nickname === 'string' && nickname ? nickname : '이름을 확인할 수 없는 학생';
+  }).sort((a, b) => a.localeCompare(b, 'ko'));
+
+  return { ...result, code: classroom.get('code') as string, students };
+}
+
+export async function createClass(db: Firestore, uid: string, input: unknown) {
+  const name = typeof input === 'string' ? input.trim() : '';
+  if (!name || name.length > 40) {
+    throw new ClassError(400, '학급 이름을 1자 이상 40자 이하로 적어 주세요.');
+  }
+
+  const classroom = db.collection('classes').doc();
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+    const reservation = db.collection('_classCodes').doc(code);
+    const created = await db.runTransaction(async (transaction) => {
+      requireRole(await getRole(db, uid, transaction), 'teacher');
+      if ((await transaction.get(reservation)).exists) return false;
+
+      transaction.create(reservation, { classId: classroom.id });
+      transaction.create(classroom, { name, teacherUid: uid, code, createdAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (created) return { id: classroom.id };
+  }
+
+  throw new ClassError(503, '참여 코드를 만들지 못했어요. 잠시 후 다시 시도해 주세요.');
+}
+
+export async function joinClass(db: Firestore, uid: string, input: unknown) {
+  const code = typeof input === 'string' ? input.trim().toUpperCase() : '';
+  if (!/^[A-Z0-9]{6}$/.test(code)) {
+    throw new ClassError(400, '영문과 숫자로 된 6자리 참여 코드를 적어 주세요.');
+  }
+
+  // Commit the attempt before looking up the code so failed guesses count too.
+  const quota = db.collection('_classJoinLimits').doc(uid);
+  await db.runTransaction(async (transaction) => {
+    requireRole(await getRole(db, uid, transaction), 'student');
+    const saved = await transaction.get(quota);
+    const now = Date.now();
+    const timestamps: number[] = (saved.get('timestamps') ?? [])
+      .filter((timestamp: number) => timestamp > now - 60 * 60_000);
+    if (timestamps.length >= 20 || timestamps.filter((time) => time > now - 60_000).length >= 5) {
+      throw new ClassError(429, '참여 코드를 여러 번 입력했어요. 잠시 후 다시 시도해 주세요.');
+    }
+    transaction.set(quota, { timestamps: [...timestamps, now] });
+  });
+
+  return db.runTransaction(async (transaction) => {
+    requireRole(await getRole(db, uid, transaction), 'student');
+    const reservation = await transaction.get(db.collection('_classCodes').doc(code));
+    if (!reservation.exists) {
+      throw new ClassError(404, '참여 코드를 찾지 못했어요. 선생님께 받은 코드를 다시 확인해 주세요.');
+    }
+
+    const classId = reservation.get('classId') as string;
+    const membership = db.collection('classes').doc(classId).collection('classMemberships').doc(uid);
+    if ((await transaction.get(membership)).exists) return { id: classId, alreadyJoined: true };
+
+    transaction.create(membership, { classId, studentUid: uid, joinedAt: FieldValue.serverTimestamp() });
+    return { id: classId, alreadyJoined: false };
+  });
+}
