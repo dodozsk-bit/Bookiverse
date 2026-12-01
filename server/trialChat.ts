@@ -44,6 +44,7 @@ export class TrialChatError extends Error {
 export interface TrialChatServices {
   authorize: (token: string) => Promise<string>;
   readSavedChatbot: (chatbotId: string) => Promise<Record<string, unknown> | null>;
+  readSharedChatbot?: (uid: string, classId: string, chatbotId: string) => Promise<Record<string, unknown>>;
   reserveTurn: (uid: string) => Promise<void>;
   isFlagged: (texts: string[], context?: TrialSafetyContext) => Promise<boolean>;
   respond: (payload: TrialChatRequest) => Promise<string>;
@@ -174,16 +175,33 @@ export function createTrialChatHandler(services: TrialChatServices) {
       const token = /^Bearer ([\w.-]{1,4096})$/.exec(request.headers.get('authorization') ?? '')?.[1];
       if (!token) throw new TrialChatError(401, '로그인한 뒤 다시 시도해 주세요.');
       const uid = await services.authorize(token);
+      const params = new URL(request.url).searchParams;
+      const classIds = params.getAll('classId');
+      const ids = params.getAll('chatbotId');
+      const classId = classIds[0];
+      if (classIds.length > 1 || ids.length > 1) throw invalidInput();
+      const sharedId = classId !== undefined ? validChatbotId(ids[0]) : undefined;
+      const readSharedDraft = async (chatbotId: string) => {
+        if (!services.readSharedChatbot) throw invalidInput();
+        return parseCharacterDraft(await services.readSharedChatbot(uid, classId, chatbotId));
+      };
+
       if (request.method === 'GET') {
-        const ids = new URL(request.url).searchParams.getAll('chatbotId');
-        if (ids.length > 1) throw invalidInput();
-        if (ids.length === 1) await readOwnedDraft(services, uid, validChatbotId(ids[0]));
+        if (sharedId !== undefined) await readSharedDraft(sharedId);
+        else if (ids.length === 1) await readOwnedDraft(services, uid, validChatbotId(ids[0]));
         return json({ allowed: true });
       }
 
       const input = await readRequest(request);
+      if (sharedId !== undefined && (!('chatbotId' in input) || input.chatbotId !== sharedId)) throw invalidInput();
       const payload: TrialChatRequest = 'chatbotId' in input
-        ? { draft: await readOwnedDraft(services, uid, input.chatbotId), history: input.history, question: input.question }
+        ? {
+          draft: sharedId === undefined
+            ? await readOwnedDraft(services, uid, input.chatbotId)
+            : await readSharedDraft(sharedId),
+          history: input.history,
+          question: input.question,
+        }
         : input;
       const texts = [
         ...Object.values(payload.draft),

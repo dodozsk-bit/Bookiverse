@@ -31,10 +31,15 @@ const QUESTION_EXAMPLES = [
   '다시 그때로 돌아간다면 어떻게 할 거야?',
 ];
 
-export function CharacterTrialChat({ draft, chatbotId }: {
-  draft: CharacterChatbotDraft;
-  chatbotId?: string;
-}) {
+type CharacterTrialChatProps =
+  | { draft: CharacterChatbotDraft; chatbotId?: string }
+  | { shared: Pick<CharacterChatbotDraft, 'characterName' | 'bookTitle'> & { chatbotId: string; classId: string } };
+
+export function CharacterTrialChat(props: CharacterTrialChatProps) {
+  const target = 'shared' in props ? props.shared : props;
+  const { chatbotId } = target;
+  const classId = 'shared' in props ? props.shared.classId : undefined;
+  const identity = 'shared' in props ? props.shared : props.draft;
   const { logout } = useAuth();
   const saved = chatbotId !== undefined;
   const chatLabel = saved ? '인물과 대화' : '시험 대화';
@@ -51,16 +56,18 @@ export function CharacterTrialChat({ draft, chatbotId }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    void checkTrialChatAccess(controller.signal, chatbotId).then(
+    void checkTrialChatAccess(controller.signal, chatbotId, classId).then(
       () => {
         if (!controller.signal.aborted) setAccess({ phase: 'allowed' });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setAccess({ phase: 'denied', failure: failureFor(error) });
+        if (!controller.signal.aborted) setAccess({ phase: 'denied', failure: classId && error instanceof TrialChatRequestError && error.status === 403
+          ? { message: '이 계정은 아직 AI 대화를 이용할 수 없어요. 친구가 작성한 해석은 읽을 수 있어요.', retryable: false }
+          : failureFor(error) });
       },
     );
     return () => controller.abort();
-  }, [accessAttempt, chatbotId]);
+  }, [accessAttempt, chatbotId, classId]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -83,8 +90,11 @@ export function CharacterTrialChat({ draft, chatbotId }: {
     try {
       const turn = { question: trimmed, history: history.slice(-TRIAL_HISTORY_TURNS) };
       const reply = await sendTrialQuestion(
-        chatbotId === undefined ? { ...turn, draft } : { ...turn, chatbotId },
+        'shared' in props ? { ...turn, chatbotId: props.shared.chatbotId }
+          : props.chatbotId ? { ...turn, chatbotId: props.chatbotId }
+            : { ...turn, draft: props.draft },
         controller.signal,
+        classId,
       );
       if (controller.signal.aborted) return;
       setHistory((previous) => [...previous, { question: trimmed, reply }]);
@@ -127,7 +137,7 @@ export function CharacterTrialChat({ draft, chatbotId }: {
     event.currentTarget.form?.requestSubmit();
   }
 
-  const name = draft.characterName.trim();
+  const name = identity.characterName.trim();
   const canCompose = access.phase === 'allowed' && pendingQuestion === null;
   return (
     <section className="draft-chat" aria-labelledby="draft-chat-heading">
@@ -168,7 +178,7 @@ export function CharacterTrialChat({ draft, chatbotId }: {
             {saved ? (
               <div className="draft-chat__bubble">
                 <strong>{name}</strong>
-                <p>안녕! 내 이름은 {name}. 『{draft.bookTitle}』에 나와. 내 마음이나 내가 한 선택에 대해 궁금한 게 있니?</p>
+                <p>안녕! 내 이름은 {name}. 『{identity.bookTitle}』에 나와. 내 마음이나 내가 한 선택에 대해 궁금한 게 있니?</p>
               </div>
             ) : history.length === 0 && !pendingQuestion && <p>책 속 이야기나 인물의 마음에 대해 질문해 보세요.</p>}
             {history.map(({ question: asked, reply }, index) => (

@@ -1,3 +1,5 @@
+import { readSharedChatbotForChat } from './classChatbots.ts';
+import { ClassError } from './classes.ts';
 import { createHash } from 'node:crypto';
 import { firebaseApp, INVALID_TOKEN_CODES } from './firebaseAdmin.ts';
 import { getAuth } from 'firebase-admin/auth';
@@ -92,6 +94,15 @@ export const trialChatServices: TrialChatServices = {
   async readSavedChatbot(chatbotId) {
     const snapshot = await getFirestore(firebaseApp()).collection('chatbots').doc(chatbotId).get();
     return snapshot.data() ?? null;
+  },
+
+  async readSharedChatbot(uid, classId, chatbotId) {
+    try {
+      return await readSharedChatbotForChat(getFirestore(firebaseApp()), uid, classId, chatbotId);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
   },
 
   async reserveTurn(uid) {

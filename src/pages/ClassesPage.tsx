@@ -1,3 +1,4 @@
+import { ClassChatbotGallery } from '../components/chatbot/ClassChatbotGallery';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronRight, Copy, School } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -187,6 +188,7 @@ function ClassDetail({ uid, id, base }: { uid: string; id: string; base: string 
               ) : <p>아직 참여한 학생이 없어요.</p>}
             </section>
           )}
+          <ClassChatbotGallery uid={uid} classId={id} base={base} teacher={classroom.code !== undefined} />
         </>
       )}
     </section>

@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const CLASS_ID = /^[a-zA-Z0-9]{20}$/;
+export const CLASS_ID = /^[a-zA-Z0-9]{20}$/;
 
 export class ClassError extends Error {
   status: number;
@@ -13,11 +13,11 @@ export class ClassError extends Error {
   }
 }
 
-function unavailableClass() {
+export function unavailableClass() {
   return new ClassError(404, '볼 수 있는 학급을 찾지 못했어요.');
 }
 
-async function getRole(db: Firestore, uid: string, transaction?: Transaction) {
+export async function getRole(db: Firestore, uid: string, transaction?: Transaction) {
   const ref = db.collection('users').doc(uid);
   const profile = await (transaction ? transaction.get(ref) : ref.get());
   const role: unknown = profile.get('role');

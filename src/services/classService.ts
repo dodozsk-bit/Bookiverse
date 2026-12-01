@@ -1,3 +1,4 @@
+import type { ChatbotSharingStatus, SharedChatbotCard, SharedChatbotInterpretation } from '../types/chatbot';
 import { getAuthRequestHeaders } from './apiAuth';
 
 export interface ClassSummary {
@@ -31,3 +32,21 @@ export const createClass = (uid: string, name: string) =>
   request<{ id: string }>(uid, '', { action: 'create', name });
 export const joinClass = (uid: string, code: string) =>
   request<{ id: string; alreadyJoined: boolean }>(uid, '', { action: 'join', code });
+
+export const getSharingStatus = (uid: string) =>
+  request<ChatbotSharingStatus>(uid, '?shares=mine');
+
+export const listSharedChatbots = (uid: string, id: string) =>
+  request<SharedChatbotCard[]>(uid, `?${new URLSearchParams({ shares: 'list', id })}`);
+
+export const getSharedChatbotCard = (uid: string, id: string, chatbotId: string) =>
+  request<SharedChatbotCard>(uid, `?${new URLSearchParams({ shares: 'card', id, chatbotId })}`);
+
+export const getSharedInterpretation = (uid: string, id: string, chatbotId: string) =>
+  request<SharedChatbotInterpretation>(uid, `?${new URLSearchParams({ shares: 'interpretation', id, chatbotId })}`);
+
+export const updateSharing = (uid: string, chatbotId: string, add: string[], remove: string[]) =>
+  request<{ ok: true }>(uid, '', { action: 'updateSharing', chatbotId, add, remove });
+
+export const removeSharedChatbot = (uid: string, id: string, chatbotId: string) =>
+  request<{ ok: true }>(uid, '', { action: 'removeShare', id, chatbotId });

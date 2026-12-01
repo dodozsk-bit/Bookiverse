@@ -1,6 +1,7 @@
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { ClassError, createClass, getClassDetails, joinClass, listClasses } from '../server/classes.ts';
+import { getSharedChatbot, getSharingStatus, listClassChatbots, removeClassChatbot, updateChatbotSharing } from '../server/classChatbots.ts';
 import { firebaseApp, INVALID_TOKEN_CODES } from '../server/firebaseAdmin.ts';
 
 function json(data: unknown, status = 200) {
@@ -31,12 +32,27 @@ export default {
 
       const db = getFirestore(app);
       if (request.method === 'GET') {
-        const classId = new URL(request.url).searchParams.get('id');
+        const params = new URL(request.url).searchParams;
+        const classId = params.get('id');
+        const shares = params.get('shares');
+        if (shares === 'mine') return json(await getSharingStatus(db, uid));
+        if (shares === 'list') return json(await listClassChatbots(db, uid, classId));
+        if (shares === 'card' || shares === 'interpretation') {
+          return json(await getSharedChatbot(db, uid, classId, params.get('chatbotId'), shares === 'interpretation'));
+        }
         return json(classId === null ? await listClasses(db, uid) : await getClassDetails(db, uid, classId));
       }
 
       const body: unknown = await request.json().catch(() => null);
       if (body && typeof body === 'object' && 'action' in body) {
+        if (body.action === 'updateSharing' && 'chatbotId' in body && 'add' in body && 'remove' in body) {
+          await updateChatbotSharing(db, uid, body.chatbotId, body.add, body.remove);
+          return json({ ok: true });
+        }
+        if (body.action === 'removeShare' && 'id' in body && 'chatbotId' in body) {
+          await removeClassChatbot(db, uid, body.id, body.chatbotId);
+          return json({ ok: true });
+        }
         if (body.action === 'create' && 'name' in body) return json(await createClass(db, uid, body.name), 201);
         if (body.action === 'join' && 'code' in body) return json(await joinClass(db, uid, body.code));
       }

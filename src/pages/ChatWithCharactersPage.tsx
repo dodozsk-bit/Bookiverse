@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { BookOpen, Bot, MessageCircle, MessagesSquare, Pencil, Search, Trash2, WandSparkles } from 'lucide-react';
+import { ChatbotSharing } from '../components/chatbot/ChatbotSharing';
 import { DeleteChatbotDialog } from '../components/chatbot/DeleteChatbotDialog';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { TabBar, type TabOption } from '../components/TabBar';
-import { UpcomingNotice } from '../components/UpcomingNotice';
 import { useAuth } from '../contexts/AuthContext';
 import { deleteOwnChatbot, listOwnChatbots } from '../services/chatbotService';
-import type { SavedCharacterChatbot } from '../types/chatbot';
+import { getSharingStatus } from '../services/classService';
+import type { ChatbotSharingStatus, SavedCharacterChatbot } from '../types/chatbot';
 import './ChatWithCharactersPage.css';
 
 type ChatGalleryTab = 'mine' | 'friends';
@@ -26,12 +27,12 @@ function normalizeSearch(text: string) {
 }
 
 export function ChatWithCharactersPage() {
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, userProfile } = useAuth();
   if (!firebaseUser) return null;
-  return <ChatbotGallery key={firebaseUser.uid} uid={firebaseUser.uid} />;
+  return <ChatbotGallery key={`${firebaseUser.uid}:${userProfile?.role}`} uid={firebaseUser.uid} student={userProfile?.role === 'student'} />;
 }
 
-function ChatbotGallery({ uid }: { uid: string }) {
+function ChatbotGallery({ uid, student }: { uid: string; student: boolean }) {
   const location = useLocation();
   const [activeTab, setActiveTab] = useState<ChatGalleryTab>('mine');
   const [search, setSearch] = useState('');
@@ -39,6 +40,19 @@ function ChatbotGallery({ uid }: { uid: string }) {
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<SavedCharacterChatbot | null>(null);
   const [deleted, setDeleted] = useState(false);
+  const [sharing, setSharing] = useState<ChatbotSharingStatus | 'error' | null>(null);
+  const [shareAttempt, setShareAttempt] = useState(0);
+  const [shareTarget, setShareTarget] = useState<SavedCharacterChatbot | null>(null);
+
+  useEffect(() => {
+    if (!student) return;
+    let active = true;
+    void getSharingStatus(uid).then(
+      (status) => { if (active) setSharing(status); },
+      () => { if (active) setSharing('error'); },
+    );
+    return () => { active = false; };
+  }, [uid, student, shareAttempt]);
 
   useEffect(() => {
     let active = true;
@@ -99,10 +113,10 @@ function ChatbotGallery({ uid }: { uid: string }) {
       </div>
 
       {activeTab === 'friends' ? (
-        <UpcomingNotice
-          tone="lavender"
-          title="친구들이 만든 챗봇은 준비 중이에요"
-          description="공유 기능이 열리면 친구들이 책 속 인물을 어떻게 이해했는지 살펴볼 수 있어요."
+        <EmptyState icon={MessagesSquare} tone="lavender"
+          title="학급 친구들의 챗봇을 만나 보세요"
+          description="나의 학급에서 친구들이 만든 등장인물을 찾아 대화할 수 있어요."
+          action={<Link className="btn btn-primary" to="/classes">나의 학급 보기</Link>}
         />
       ) : (
         <section aria-label="내가 만든 챗봇 목록">
@@ -113,6 +127,14 @@ function ChatbotGallery({ uid }: { uid: string }) {
                 setResult({ status: 'loading' });
                 setAttempt((previous) => previous + 1);
               }}>다시 시도하기</button>} />
+          )}
+          {student && sharing === 'error' && (
+            <p role="alert">공유 상태를 불러오지 못했어요.{' '}
+              <button type="button" className="btn btn-secondary" onClick={() => {
+                setSharing(null);
+                setShareAttempt((previous) => previous + 1);
+              }}>다시 시도</button>
+            </p>
           )}
           {result.status === 'ready' && (
             result.chatbots.length === 0 ? (
@@ -134,6 +156,12 @@ function ChatbotGallery({ uid }: { uid: string }) {
                       </div>
                     </div>
                     <p className="character-card__intro">{chatbot.personality}</p>
+                    {student && sharing && sharing !== 'error' && (
+                      <p className="status-pill status-pill--sage">
+                        {sharing.byChatbot[chatbot.id]?.length
+                          ? `${sharing.byChatbot[chatbot.id].length}개 학급에 공유 중` : '비공개'}
+                      </p>
+                    )}
                     <div className="chat-gallery-actions">
                       <Link className="btn btn-primary" to={`/chat/${encodeURIComponent(chatbot.id)}`} aria-label={`${chatbot.characterName}와 대화하기`}>
                         <MessageCircle size={16} aria-hidden="true" /> 대화하기
@@ -141,6 +169,10 @@ function ChatbotGallery({ uid }: { uid: string }) {
                       <Link className="btn btn-secondary" to={`/create?edit=${encodeURIComponent(chatbot.id)}`} aria-label={`${chatbot.characterName} 챗봇 수정하기`}>
                         <Pencil size={16} aria-hidden="true" /> 수정하기
                       </Link>
+                      {student && <button type="button" className="btn btn-soft-sage"
+                        disabled={!sharing || sharing === 'error'} onClick={() => setShareTarget(chatbot)}>
+                        학급에 공유
+                      </button>}
                       <button type="button" className="btn btn-secondary" onClick={() => { setSelected(chatbot); setDeleted(false); }}
                         aria-label={`${chatbot.characterName} 챗봇 삭제하기`}>
                         <Trash2 size={16} aria-hidden="true" /> 삭제하기
@@ -152,6 +184,16 @@ function ChatbotGallery({ uid }: { uid: string }) {
             )
           )}
         </section>
+      )}
+
+      {shareTarget && sharing && sharing !== 'error' && (
+        <ChatbotSharing uid={uid} id={shareTarget.id} name={shareTarget.characterName} status={sharing}
+          onClose={() => setShareTarget(null)}
+          onSave={(classes) => {
+            setSharing({ ...sharing, byChatbot: { ...sharing.byChatbot, [shareTarget.id]: classes } });
+            setShareTarget(null);
+          }}
+        />
       )}
 
       {selected && <DeleteChatbotDialog

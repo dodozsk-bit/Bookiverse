@@ -1,3 +1,4 @@
+import { SharedChatbotPage } from './pages/SharedChatbotPage';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/Auth/ProtectedRoute';
 import { TeacherRoute } from './components/Auth/TeacherRoute';
@@ -76,6 +77,11 @@ function App() {
             />
 
             <Route path="classes/:classId?" element={<ProtectedRoute><ClassesPage /></ProtectedRoute>} />
+
+            <Route path="classes/:classId/chatbots/:chatbotId"
+              element={<ProtectedRoute><SharedChatbotPage /></ProtectedRoute>} />
+            <Route path="teacher/classes/:classId/chatbots/:chatbotId"
+              element={<TeacherRoute><SharedChatbotPage /></TeacherRoute>} />
 
             {/* 교사 전용 라우트 */}
             <Route

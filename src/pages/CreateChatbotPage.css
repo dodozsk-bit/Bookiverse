@@ -412,3 +412,8 @@
 .draft-chat__examples .btn {
   white-space: normal;
 }
+
+.shared-interpretation-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

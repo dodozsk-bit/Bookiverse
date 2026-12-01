@@ -48,3 +48,20 @@ export type SavedCharacterChatbot = CharacterChatbotDraft & {
   createdAt: import('firebase/firestore').Timestamp;
   updatedAt: import('firebase/firestore').Timestamp;
 };
+
+export interface SharedChatbotCard {
+  id: string;
+  bookTitle: string;
+  characterName: string;
+  creatorNickname: string;
+}
+
+export interface SharedChatbotInterpretation {
+  card: SharedChatbotCard;
+  draft: Partial<CharacterChatbotDraft>;
+}
+
+export interface ChatbotSharingStatus {
+  classes: { id: string; name: string }[];
+  byChatbot: Record<string, string[]>;
+}
