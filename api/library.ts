@@ -1,3 +1,4 @@
+import { deleteRecord, getReflectionContext, listStudentRecords, readOwnRecord, saveRecord } from '../server/readingRecords.ts';
 import { getFirestore } from 'firebase-admin/firestore';
 import { lookupBookCovers, reserveBookCovers, reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
 import { ClassError } from '../server/classes.ts';
@@ -22,9 +23,16 @@ export default {
         }
         if (params.get('action') === 'search') return json(await searchBooks(uid, params, () => reserveBookSearch(db, uid)));
         const classId = params.get('classId');
+        if (params.get('action') === 'reflectionContext') {
+          return json(await getReflectionContext(db, uid, classId, params.get('chatbotId')));
+        }
+        if (params.get('action') === 'record') return json(await readOwnRecord(db, uid, params.get('recordId')));
+        if (params.get('action') === 'studentRecords') {
+          return json(await listStudentRecords(db, uid, classId, params.get('studentUid')));
+        }
         const bookId = params.get('bookId');
         if (classId !== null) {
-          const books = await classLibrary(db, uid, classId);
+          const books = await classLibrary(db, uid, classId, bookId ?? undefined);
           if (bookId !== null) {
             const book = books.find(({ id }) => id === bookId);
             if (!book) throw new ClassError(404, '이 학급에서 볼 수 있는 책을 찾지 못했어요.');
@@ -62,6 +70,13 @@ export default {
       let body;
       try { body = JSON.parse(bodyText + decoder.decode()) as Record<string, unknown> | null; }
       catch { return json({ error: '서재 요청을 확인할 수 없어요.' }, 400); }
+      if (body?.action === 'createRecord' || body?.action === 'updateRecord') {
+        return json(await saveRecord(db, uid, body, body.action === 'updateRecord'));
+      }
+      if (body?.action === 'deleteRecord') {
+        await deleteRecord(db, uid, body.recordId);
+        return json({ ok: true });
+      }
       if (body?.action === 'register') return json(await registerBook(db, uid, body.book));
       if (body?.action === 'saveChatbot') return json(await saveLinkedChatbot(db, uid, body));
       if (body?.action === 'refine') await refineBook(db, uid, body.bookId, body.selection);

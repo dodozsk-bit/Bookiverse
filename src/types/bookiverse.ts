@@ -66,13 +66,3 @@ export interface ReadingRecord {
   linkedChatbotName?: string;
   ownerNickname: string;
 }
-
-export interface HotSeatingRoom {
-  id: string;
-  title: string;
-  bookTitle: string;
-  characterName: string;
-  hostNickname: string;
-  participantCount: number;
-  status: 'waiting' | 'active';
-}

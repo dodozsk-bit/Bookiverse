@@ -1,3 +1,4 @@
+import { newestFirst, ownRecordView, records, recordShares, recordView } from './recordDocuments.ts';
 import { createHash } from 'node:crypto';
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { CHARACTER_DRAFT_LIMITS } from '../src/types/chatbot.ts';
@@ -81,12 +82,12 @@ function selectedInfo(uid: string, raw: unknown) {
   };
 }
 
-function writeBook(tx: Transaction, ref: DocumentReference, data: BookInfo, source: string, key?: string) {
-  tx.create(ref, { ...data, source, ...(key ? { key } : {}), normalizedTitle: normalize(data.title), addedAt: FieldValue.serverTimestamp(), sharedClassIds: [] });
+function writeBook(tx: Transaction, ref: DocumentReference, data: BookInfo, source: string, key?: string, sourceGroup?: string) {
+  tx.create(ref, { ...data, source, ...(key ? { key } : {}), ...(sourceGroup ? { sourceGroup } : {}), normalizedTitle: normalize(data.title), addedAt: FieldValue.serverTimestamp(), sharedClassIds: [] });
   if (key) tx.set(ref.parent.parent!.collection('libraryBookKeys').doc(key), { bookId: ref.id });
 }
 
-async function prepareBook(db: Firestore, uid: string, raw: unknown, tx: Transaction) {
+export async function prepareBook(db: Firestore, uid: string, raw: unknown, tx: Transaction) {
   const choice = object(raw);
   const collection = books(db, uid);
   if (choice.kind === 'existing') {
@@ -123,6 +124,28 @@ async function prepareBook(db: Firestore, uid: string, raw: unknown, tx: Transac
   return {
     ref, data: selection.data, duplicate: false,
     commit: () => writeBook(tx, ref, selection.data, selection.source, key),
+  };
+}
+
+export async function prepareReflectionBook(db: Firestore, uid: string, original: DocumentSnapshot, tx: Transaction) {
+  const owner = original.get('ownerId') as string;
+  const originalId = bookIdForBot(original);
+  if (owner === uid) return prepareBook(db, uid, { kind: 'existing', id: originalId }, tx);
+  const source = await tx.get(books(db, owner).doc(originalId));
+  const data = source.exists ? info(source) : legacyInfo(original);
+  // ISBN identifies a verified edition. Without it, link only the exact source registration.
+  const sourceGroup = (source.get('sourceGroup') as string | undefined) ?? hash(owner, originalId);
+  const key = data.isbn ? hash('isbn', data.isbn) : hash('reflection', sourceGroup);
+  const reservation = await tx.get(user(db, uid).collection('libraryBookKeys').doc(key));
+  if (reservation.exists) {
+    const ref = books(db, uid).doc(reservation.get('bookId'));
+    const entry = await tx.get(ref);
+    if (entry.exists) return { ref, data: info(entry), duplicate: true, commit: () => {} };
+  }
+  const ref = books(db, uid).doc();
+  return {
+    ref, data, duplicate: false,
+    commit: () => writeBook(tx, ref, data, data.isbn ? 'search' : 'legacy', key, data.isbn ? undefined : sourceGroup),
   };
 }
 
@@ -170,19 +193,26 @@ export async function personalLibrary(db: Firestore, uid: string, bookId?: strin
       if (!entry.exists) continue;
       grouped.set(entry.id, {
         ...info(entry), id: entry.id, addedAt: entry.get('addedAt')?.toMillis() ?? 0,
-        source: entry.get('source'), sharedClassIds: entry.get('sharedClassIds') ?? [], chatbotCount: 0, chatbots: [],
+        source: entry.get('source'), sharedClassIds: entry.get('sharedClassIds') ?? [], chatbotCount: 0, chatbots: [], records: [],
       });
     }
     for (const bot of bots) {
       const key = bookIdForBot(bot);
       if (!grouped.has(key) && key.startsWith(LEGACY)) {
         grouped.set(key, { ...legacyInfo(bot), id: key, addedAt: bot.get('createdAt')?.toMillis() ?? 0,
-          source: 'legacy', sharedClassIds: [], chatbotCount: 0, chatbots: [] });
+          source: 'legacy', sharedClassIds: [], chatbotCount: 0, chatbots: [], records: [] });
       }
       const item = grouped.get(key);
       if (item) {
         item.chatbots.push({ id: bot.id, characterName: bot.get('characterName') });
         item.chatbotCount++;
+      }
+    }
+    if (bookId !== undefined) {
+      const book = grouped.get(bookId);
+      if (book) {
+        const snapshot = await tx.get(records(db, uid).where('bookId', '==', bookId));
+        book.records = newestFirst(snapshot.docs.map(ownRecordView));
       }
     }
     return [...grouped.values()].sort((a, b) => b.addedAt - a.addedAt || a.id.localeCompare(b.id));
@@ -222,6 +252,9 @@ export async function deleteBook(db: Firestore, uid: string, rawId: unknown) {
     const entry = await tx.get(ref);
     if ((await linkedBots(db, uid, ref.id, tx)).length) {
       throw new ClassError(409, '이 책에 연결된 챗봇이 있어 삭제할 수 없어요. 챗봇에서 책을 먼저 바꿔 주세요.');
+    }
+    if (!(await tx.get(records(db, uid).where('bookId', '==', ref.id).limit(1))).empty) {
+      throw new ClassError(409, '이 책에 쓰인 독서 기록이나 해석 탐색 기록이 있어 삭제할 수 없어요.');
     }
     if (!entry.exists) return;
     for (const classId of entry.get('sharedClassIds') as string[]) tx.delete(shelfShares(db, classId).doc(shareId(uid, ref.id)));
@@ -277,76 +310,106 @@ export async function removeBookShare(db: Firestore, uid: string, classId: strin
   });
 }
 
-async function readBatch(db: Firestore, refs: DocumentReference[], fieldMask: string[]) {
+async function readBatch(refs: DocumentReference[], fieldMask: string[], tx: Transaction) {
   const unique = [...new Map(refs.map((ref) => [ref.path, ref])).values()];
   const result = new Map<string, DocumentSnapshot>();
   for (let offset = 0; offset < unique.length; offset += LIMIT) {
-    const docs = await db.getAll(...unique.slice(offset, offset + LIMIT), { fieldMask });
+    const docs = await tx.getAll(...unique.slice(offset, offset + LIMIT), { fieldMask });
     for (const doc of docs) if (doc.exists) result.set(doc.ref.path, doc);
   }
   return result;
 }
 
-export async function classLibrary(db: Firestore, uid: string, classId: string): Promise<ClassBookDetail[]> {
-  const role = await getRole(db, uid);
-  const chatShares = await checkClass(db, uid, classId, role);
-  const [explicit, shared] = await Promise.all([shelfShares(db, classId).get(), chatShares.get()]);
-  const classRef = chatShares.parent!;
-  const owners = [...new Set([...explicit.docs, ...shared.docs].map((row) => row.get('ownerUid') as string))];
-  const [originals, members, profiles] = await Promise.all([
-    readBatch(db, shared.docs.map((row) => chatbotCollection(db).doc(row.id)), [
-      'ownerId', 'visibility', 'createdAt', 'libraryBookId', 'bookTitle', 'characterName',
-    ]),
-    readBatch(db, owners.map((owner) => classRef.collection('classMemberships').doc(owner)), ['studentUid']),
-    readBatch(db, owners.map((owner) => user(db, owner)), ['nickname', 'role', 'uid']),
-  ]);
-  function eligible(owner: string) {
-    const profile = profiles.get(user(db, owner).path);
-    return profile?.get('role') === 'student' && profile.get('uid') === owner
-      && members.get(classRef.collection('classMemberships').doc(owner).path)?.get('studentUid') === owner;
-  }
-  const nickname = (owner: string) => (profiles.get(user(db, owner).path)?.get('nickname') as string) || '학급 친구';
-  const validBots = shared.docs.flatMap((row) => {
-    const bot = originals.get(chatbotCollection(db).doc(row.id).path);
-    return bot && matchesOriginal(row, bot) && eligible(row.get('ownerUid')) ? [bot] : [];
-  });
-  const entries = await readBatch(db, [
-    ...explicit.docs.filter((row) => eligible(row.get('ownerUid'))).map((row) => books(db, row.get('ownerUid')).doc(row.get('bookId'))),
-    ...validBots.map((bot) => books(db, bot.get('ownerId')).doc(bookIdForBot(bot))),
-  ], ['title', 'author', 'isbn', 'sharedClassIds']);
-  const grouped = new Map<string, { book: ClassBookDetail; owners: Set<string> }>();
-
-  function group(owner: string, bookId: string, data: BookInfo) {
-    const groupId = data.isbn ? `isbn_${data.isbn}` : `book_${hash(owner, bookId)}`;
-    let item = grouped.get(groupId);
-    if (!item) {
-      item = { book: { ...data, id: groupId, friendCount: 0, chatbotCount: 0, friends: [], chatbots: [],
-        ...(role === 'teacher' ? { removableShares: [] } : {}) }, owners: new Set() };
-      grouped.set(groupId, item);
+export async function classLibrary(db: Firestore, uid: string, classId: string, detailId?: string): Promise<ClassBookDetail[]> {
+  return db.runTransaction(async (tx) => {
+    const role = await getRole(db, uid, tx);
+    const chatShares = await checkClass(db, uid, classId, role, tx);
+    const [explicit, shared, sharedRecords] = await Promise.all([
+      tx.get(shelfShares(db, classId)), tx.get(chatShares), tx.get(recordShares(db, classId)),
+    ]);
+    const classRef = chatShares.parent!;
+    const owners = [...new Set([...explicit.docs, ...shared.docs, ...sharedRecords.docs].map((row) => row.get('ownerUid') as string))];
+    const [originals, members, profiles] = await Promise.all([
+      readBatch(shared.docs.map((row) => chatbotCollection(db).doc(row.id)), [
+        'ownerId', 'visibility', 'createdAt', 'libraryBookId', 'bookTitle', 'characterName',
+      ], tx),
+      readBatch(owners.map((owner) => classRef.collection('classMemberships').doc(owner)), ['studentUid'], tx),
+      readBatch(owners.map((owner) => user(db, owner)), ['nickname', 'role', 'uid'], tx),
+    ]);
+    function eligible(owner: string) {
+      const profile = profiles.get(user(db, owner).path);
+      return profile?.get('role') === 'student' && profile.get('uid') === owner
+        && members.get(classRef.collection('classMemberships').doc(owner).path)?.get('studentUid') === owner;
     }
-    if (!item.owners.has(owner)) {
-      item.owners.add(owner);
-      item.book.friends.push(nickname(owner));
-      item.book.friendCount++;
-    }
-    return item.book;
-  }
+    const nickname = (owner: string) => (profiles.get(user(db, owner).path)?.get('nickname') as string) || '학급 친구';
+    const validBots = shared.docs.flatMap((row) => {
+      const bot = originals.get(chatbotCollection(db).doc(row.id).path);
+      return bot && matchesOriginal(row, bot) && eligible(row.get('ownerUid')) ? [bot] : [];
+    });
+    const recordLinks = sharedRecords.docs.filter((row) => eligible(row.get('ownerUid')));
+    const recordRef = (row: DocumentSnapshot) => records(db, row.get('ownerUid')).doc(row.get('recordId'));
+    const recordHeads = await readBatch(recordLinks.map(recordRef), ['bookId', 'sharedClassIds'], tx);
+    const visibleRecords = recordLinks.flatMap((row) => {
+      const ref = recordRef(row);
+      const record = recordHeads.get(ref.path);
+      return record?.get('bookId') === row.get('bookId') && record?.get('sharedClassIds')?.includes(classId)
+        ? [{ row, ref }] : [];
+    });
+    const entries = await readBatch([
+      ...explicit.docs.filter((row) => eligible(row.get('ownerUid'))).map((row) => books(db, row.get('ownerUid')).doc(row.get('bookId'))),
+      ...validBots.map((bot) => books(db, bot.get('ownerId')).doc(bookIdForBot(bot))),
+      ...visibleRecords.map(({ row }) => books(db, row.get('ownerUid')).doc(row.get('bookId'))),
+    ], ['title', 'author', 'isbn', 'sharedClassIds', 'sourceGroup'], tx);
+    const grouped = new Map<string, { book: ClassBookDetail; owners: Set<string> }>();
 
-  for (const row of explicit.docs) {
-    const owner = row.get('ownerUid') as string;
-    const bookId = row.get('bookId') as string;
-    const entry = entries.get(books(db, owner).doc(bookId).path);
-    if (!eligible(owner) || !entry?.get('sharedClassIds')?.includes(classId)) continue;
-    group(owner, bookId, info(entry)).removableShares?.push({ id: row.id, nickname: nickname(owner) });
-  }
-  for (const bot of validBots) {
-    const owner = bot.get('ownerId') as string;
-    const bookId = bookIdForBot(bot);
-    const entry = entries.get(books(db, owner).doc(bookId).path);
-    if (!entry && !bookId.startsWith(LEGACY)) continue;
-    const item = group(owner, bookId, entry ? info(entry) : legacyInfo(bot));
-    item.chatbots.push({ id: bot.id, bookTitle: bot.get('bookTitle'), characterName: bot.get('characterName'), creatorNickname: nickname(owner) });
-    item.chatbotCount++;
-  }
-  return [...grouped.values()].map(({ book }) => book).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+    function group(owner: string, bookId: string, data: BookInfo, entry?: DocumentSnapshot) {
+      const groupId = data.isbn ? `isbn_${data.isbn}` : `book_${entry?.get('sourceGroup') ?? hash(owner, bookId)}`;
+      let item = grouped.get(groupId);
+      if (!item) {
+        item = { book: { ...data, id: groupId, friendCount: 0, chatbotCount: 0, friends: [], chatbots: [], records: [],
+          ...(role === 'teacher' ? { removableShares: [] } : {}) }, owners: new Set() };
+        grouped.set(groupId, item);
+      }
+      if (!item.owners.has(owner)) {
+        item.owners.add(owner);
+        item.book.friends.push(nickname(owner));
+        item.book.friendCount++;
+      }
+      return item.book;
+    }
+
+    for (const row of explicit.docs) {
+      const owner = row.get('ownerUid') as string;
+      const bookId = row.get('bookId') as string;
+      const entry = entries.get(books(db, owner).doc(bookId).path);
+      if (!eligible(owner) || !entry?.get('sharedClassIds')?.includes(classId)) continue;
+      group(owner, bookId, info(entry), entry).removableShares?.push({ id: row.id, nickname: nickname(owner) });
+    }
+    for (const bot of validBots) {
+      const owner = bot.get('ownerId') as string;
+      const bookId = bookIdForBot(bot);
+      const entry = entries.get(books(db, owner).doc(bookId).path);
+      if (!entry && !bookId.startsWith(LEGACY)) continue;
+      const item = group(owner, bookId, entry ? info(entry) : legacyInfo(bot), entry);
+      item.chatbots.push({ id: bot.id, bookTitle: bot.get('bookTitle'), characterName: bot.get('characterName'), creatorNickname: nickname(owner) });
+      item.chatbotCount++;
+    }
+    const details = [];
+    for (const { row, ref } of visibleRecords) {
+      const owner = row.get('ownerUid') as string;
+      const bookId = row.get('bookId') as string;
+      const entry = entries.get(books(db, owner).doc(bookId).path);
+      if (!entry) continue;
+      const book = group(owner, bookId, info(entry), entry);
+      if (book.id === detailId) details.push({ ref, owner, book });
+    }
+    const contents = await readBatch(details.map(({ ref }) => ref),
+      ['kind', 'answers', 'rating', 'characterName', 'creatorNickname', 'createdAt', 'updatedAt'], tx);
+    for (const { ref, owner, book } of details) {
+      const record = contents.get(ref.path);
+      if (record) book.records.push({ ...recordView(record, false), id: hash(owner, record.id), nickname: nickname(owner) });
+    }
+    for (const { book } of grouped.values()) newestFirst(book.records);
+    return [...grouped.values()].map(({ book }) => book).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+  }, { readOnly: true });
 }

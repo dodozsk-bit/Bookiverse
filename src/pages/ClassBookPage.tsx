@@ -1,3 +1,4 @@
+import { RecordCard } from '../components/library/RecordCards';
 import { useLibraryData } from '../components/library/useLibraryData';
 import { useRef, useState } from 'react';
 import { ArrowLeft, Bot } from 'lucide-react';
@@ -45,7 +46,7 @@ function ClassBookSession({ uid, id, classId, base, teacher }: {
             {teacher && data.removableShares && data.removableShares.length > 0 && (
               <div className="page-stack">
                 <h3>이 학급의 책 공유 관리</h3>
-                <p>책 공유를 해제해도 별도로 공유한 챗봇이 있으면 이 책이 계속 표시돼요.</p>
+                <p>책 공유를 해제해도 별도로 공유한 챗봇이나 기록이 있으면 이 책이 계속 표시돼요.</p>
                 {data.removableShares.map(({ id, nickname }) => <div className="chat-gallery-actions" key={id}>
                   <span>{nickname}</span>
                   {selected === id ? <>
@@ -65,6 +66,15 @@ function ClassBookSession({ uid, id, classId, base, teacher }: {
               : <EmptyState icon={Bot} title="이 책으로 공유한 챗봇이 아직 없어요"
                 description="학급 친구들이 등장인물 챗봇을 공유하면 여기에 나타나요." />}
           </section>
+          {(['reading', 'reflection'] as const).map((kind) => {
+            const records = (data.records ?? []).filter((record) => record.kind === kind);
+            const title = kind === 'reading' ? '친구들의 독서 기록' : '친구들의 해석 탐색 기록';
+            return <section key={kind} className="page-stack" aria-label={title}>
+              <h2>{title}</h2>
+              {records.length ? records.map((record) => <RecordCard key={record.id} record={record} nickname={record.nickname} />)
+                : <p>아직 이 학급에 공유한 기록이 없어요.</p>}
+            </section>;
+          })}
         </>
       )}
     </div>

@@ -1,3 +1,4 @@
+import type { OwnReadingRecord, SharedReadingRecord } from './records.ts';
 import type { SharedChatbotCard } from './chatbot.ts';
 
 export interface BookInfo {
@@ -31,6 +32,7 @@ export interface PersonalBook extends BookInfo {
 }
 
 export interface PersonalBookDetail extends PersonalBook {
+  records: OwnReadingRecord[];
   chatbots: { id: string; characterName: string }[];
 }
 
@@ -42,6 +44,7 @@ export interface ClassBook extends BookInfo {
 
 export interface ClassBookDetail extends ClassBook {
   friends: string[];
+  records: SharedReadingRecord[];
   chatbots: SharedChatbotCard[];
   removableShares?: { id: string; nickname: string }[];
 }

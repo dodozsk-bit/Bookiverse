@@ -3,7 +3,6 @@ import {
   BookOpenCheck,
   Bot,
   GraduationCap,
-  Radio,
   School,
 } from 'lucide-react';
 import type { ActivityTone } from '../types/bookiverse';
@@ -12,8 +11,7 @@ export type TeacherSectionKey =
   | 'classes'
   | 'students'
   | 'chatbots'
-  | 'records'
-  | 'hot-seating';
+  | 'records';
 
 export interface TeacherSectionConfig {
   key: TeacherSectionKey;
@@ -99,24 +97,6 @@ export const TEACHER_SECTIONS: Record<TeacherSectionKey, TeacherSectionConfig> =
       '담당 학급 학생별 읽은 책 수 및 감상 기록 확인',
       '작품별 학생 반응 모음 살펴보기',
       '수업 활용을 위한 학급 독서 현황 요약',
-    ],
-  },
-  'hot-seating': {
-    key: 'hot-seating',
-    path: '/teacher/hot-seating',
-    title: '핫시팅 관리',
-    description:
-      '수업 중 진행되는 디지털 핫시팅 활동방을 열고 학생들의 질문·답변 활동을 안내합니다.',
-    tone: 'blue',
-    icon: Radio,
-    emptyTitle: '진행 중인 학급 핫시팅 활동방이 없어요',
-    emptyDescription:
-      '실시간 핫시팅 기능이 연결되면 수업 주제에 맞는 활동방을 열고 학생 참여 흐름을 조율할 수 있어요.',
-    actionLabel: '수업용 활동방 열기 (준비 중)',
-    plannedItems: [
-      '수업용 디지털 핫시팅 활동방 개설 및 종료',
-      '등장인물 역할 배정 및 질문 흐름 확인',
-      '학급 내 안전한 토론 진행을 위한 활동 관리',
     ],
   },
 };

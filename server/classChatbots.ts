@@ -72,13 +72,19 @@ export async function listClassChatbots(db: Firestore, uid: string, classId: unk
   return visible.map((link) => card(originals.get(link.id)!, profiles.get(link.get('ownerUid'))!));
 }
 
-async function readShared(db: Firestore, uid: string, classId: unknown, chatbotId: unknown, includeProfile: boolean) {
+export async function readSharedOriginal(db: Firestore, uid: string, classId: unknown, chatbotId: unknown,
+  transaction: Transaction, role: 'student' | 'teacher') {
   const originalRef = chatbotRef(db, chatbotId);
+  const shares = await checkClass(db, uid, classId, role, transaction);
+  const [share, original] = await transaction.getAll(shares.doc(originalRef.id), originalRef);
+  if (!matchesOriginal(share, original)) throw unavailableChatbot();
+  return { original, classroom: shares.parent! };
+}
+
+async function readShared(db: Firestore, uid: string, classId: unknown, chatbotId: unknown, includeProfile: boolean) {
   return db.runTransaction(async (transaction) => {
     const role = await getRole(db, uid, transaction);
-    const shares = await checkClass(db, uid, classId, role, transaction);
-    const [share, original] = await transaction.getAll(shares.doc(originalRef.id), originalRef);
-    if (!matchesOriginal(share, original)) throw unavailableChatbot();
+    const { original } = await readSharedOriginal(db, uid, classId, chatbotId, transaction, role);
     const profile = includeProfile
       ? await transaction.get(db.collection('users').doc(original.get('ownerId')))
       : undefined;

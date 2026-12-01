@@ -1,3 +1,5 @@
+import { RecordEditor } from '../components/library/RecordEditor';
+import { readReflectionContext } from '../services/libraryService';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BookOpen } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -34,6 +36,27 @@ function Interpretation({ uid, classId, chatbotId, teacher, back, hasOpenedChat,
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState('');
+  const [reflection, setReflection] = useState<Awaited<ReturnType<typeof readReflectionContext>> | null>(null);
+  const [reflectionLoading, setReflectionLoading] = useState(false);
+  const [reflectionError, setReflectionError] = useState('');
+  const [savedBook, setSavedBook] = useState('');
+  const reflectionBusy = useRef(false);
+
+  async function beginReflection() {
+    if (reflectionBusy.current) return;
+    reflectionBusy.current = true;
+    setReflectionLoading(true);
+    setReflectionError('');
+    setSavedBook('');
+    try {
+      setReflection(await readReflectionContext(uid, classId, chatbotId));
+    } catch (error) {
+      setReflectionError(errorText(error));
+    } finally {
+      reflectionBusy.current = false;
+      setReflectionLoading(false);
+    }
+  }
 
   useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => {
@@ -91,6 +114,18 @@ function Interpretation({ uid, classId, chatbotId, teacher, back, hasOpenedChat,
             })}
           </dl>
           <p>내가 생각한 등장인물과 친구가 생각한 등장인물은 어떤 점이 같고 다른가요?</p>
+          {!teacher && (
+            <>
+              {!reflection && <div><button type="button" className="btn btn-soft-sage" disabled={reflectionLoading}
+                onClick={() => void beginReflection()}>{reflectionLoading ? '도서를 확인하고 있어요…' : '나의 생각 돌아보기'}</button></div>}
+              {reflectionError && <p role="alert">{reflectionError}</p>}
+              {savedBook && <p role="status">해석 탐색 기록을 저장했어요.{' '}
+                <Link to={`/library/${savedBook}?tab=reflection`}>나의 서재에서 보기</Link></p>}
+              {reflection && <RecordEditor uid={uid} source={{ kind: 'reflection', classId, chatbotId }}
+                bookToAdd={reflection.needsBook ? reflection.bookTitle : undefined}
+                onClose={() => setReflection(null)} onSaved={(bookId) => { setSavedBook(bookId); setReflection(null); }} />}
+            </>
+          )}
           {teacher && (
             <div className="page-stack">
               {confirming ? (
@@ -114,7 +149,7 @@ function Interpretation({ uid, classId, chatbotId, teacher, back, hasOpenedChat,
           )}
         </>
       )}
-      {(!teacher || result) && (
+      {(!teacher || result) && !reflection && (
         <div><button type="button" className="btn btn-primary" disabled={removing} onClick={onClose}>
           {hasOpenedChat ? '다시 대화하기' : '대화하기'}
         </button></div>

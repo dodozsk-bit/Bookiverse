@@ -113,3 +113,56 @@ a.library-card:hover strong {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+.record-editor fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.record-editor legend,
+.record-answers dt {
+  font-weight: 700;
+}
+
+.record-input {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.record-input textarea,
+.record-input select {
+  width: 100%;
+  padding: .65rem .8rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
+.record-input textarea {
+  resize: vertical;
+}
+
+.record-check {
+  display: flex;
+  align-items: start;
+  gap: .5rem;
+}
+
+.record-check input {
+  margin-top: .25rem;
+}
+
+.record-card,
+.record-answers {
+  display: grid;
+  gap: .75rem;
+  overflow-wrap: anywhere;
+}
+
+.record-answers dd {
+  margin-inline-start: 0;
+  white-space: pre-wrap;
+}

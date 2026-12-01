@@ -1,3 +1,4 @@
+import type { OwnReadingRecord, ReadingRecord } from '../src/types/records.ts';
 import libraryApi from '../api/library.ts';
 import { reserveBookCovers, reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
 import type { ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../src/types/library.ts';
@@ -396,5 +397,137 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     assert.equal((await post(student.token, 'delete', { bookId: secondManual.id })).status, 200);
     assert.equal((await classBook(teacher.token, first.id)).status, 200);
     assert.equal((await getBook(student.token, secondManual.id)).status, 404);
+  });
+
+  await context.test('reading and reflection records preserve consent, class permissions, and source independence', async () => {
+    const author = otherStudent;
+    const outsider = await account('records-outsider', 'student');
+    const unrelatedTeacher = await account('records-teacher', 'teacher');
+    const classroom = await call(otherTeacher.token, { action: 'create', name: '기록반' });
+    const { id: extraClass } = await classroom.json() as ClassSummary;
+    const extraDetails = await call(otherTeacher.token, undefined, extraClass);
+    const { code } = await extraDetails.json() as TeacherClassDetails;
+    assert.equal((await call(author.token, { action: 'join', code })).status, 200);
+
+    function request(token: string | undefined, query: Record<string, string> = {}, body?: object) {
+      return libraryApi.fetch(new Request(`http://localhost/api/library?${new URLSearchParams(query)}`, {
+        method: body ? 'POST' : 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      }));
+    }
+    const post = (token: string, action: string, fields: object) => request(token, {}, { action, ...fields });
+    const own = (token: string | undefined, recordId: string) => request(token, { action: 'record', recordId });
+    const teacherRecords = (token: string, classId: string) =>
+      request(token, { action: 'studentRecords', studentUid: author.uid, classId });
+    const classShelf = (token: string, classId: string, bookId?: string) =>
+      request(token, { classId, ...(bookId ? { bookId } : {}) });
+    const personal = (bookId: string) => request(author.token, { bookId });
+    const edit = (token: string, recordId: string, sharedClassIds: string[]) =>
+      post(token, 'updateRecord', { recordId, answers: { scene: '고친 글' }, sharedClassIds });
+
+    const registered = await post(author.token, 'register', { book: { kind: 'manual', title: '기록만 있는 책', author: '기록 작가' } });
+    const { id: readingBook } = await registered.json() as ClassSummary;
+    const reading = { recordId: 'reading-record', bookId: readingBook, kind: 'reading', answers: { scene: '  기억에 남은 장면  ' } };
+    assert.equal((await post(author.token, 'createRecord', { ...reading, answers: {}, rating: 5 })).status, 400);
+    assert.equal((await post(author.token, 'createRecord', { ...reading, rating: 6 })).status, 400);
+    assert.equal((await post(author.token, 'createRecord', { ...reading, answers: { scene: '가'.repeat(1201) } })).status, 400);
+    const repeated = await Promise.all([post(author.token, 'createRecord', reading), post(author.token, 'createRecord', reading)]);
+    assert.deepEqual(repeated.map((result) => result.status), [200, 200]);
+    const stored = await (await own(author.token, reading.recordId)).json() as OwnReadingRecord;
+    assert.deepEqual(stored.answers, { scene: '기억에 남은 장면' });
+    assert.equal(stored.rating, undefined);
+    assert.deepEqual(stored.sharedClassIds, []);
+    const book = await (await personal(readingBook)).json() as PersonalBookDetail;
+    assert.equal(book.records.length, 1);
+    assert.equal(book.chatbotCount, 0);
+    assert.equal((await own(undefined, reading.recordId)).status, 401);
+    for (const actor of [student, outsider, teacher, unrelatedTeacher]) {
+      assert.equal((await own(actor.token, reading.recordId)).status, 404);
+    }
+    for (const [actor, classId] of [[teacher, first.id], [otherTeacher, extraClass]] as const) {
+      const list = await (await teacherRecords(actor.token, classId)).json() as { records: ReadingRecord[] };
+      assert.equal(list.records.some((record) => record.id === reading.recordId), true);
+    }
+    assert.equal((await teacherRecords(unrelatedTeacher.token, first.id)).status, 404);
+    assert.equal((await teacherRecords(teacher.token, extraClass)).status, 404);
+    assert.equal((await teacherRecords(student.token, first.id)).status, 404);
+    assert.equal((await edit(teacher.token, reading.recordId, [])).status, 403);
+    assert.equal((await post(teacher.token, 'deleteRecord', { recordId: reading.recordId })).status, 403);
+    assert.equal((await edit(student.token, reading.recordId, [])).status, 404);
+    assert.equal((await post(author.token, 'delete', { bookId: readingBook })).status, 409);
+    assert.equal((await edit(author.token, reading.recordId, [second.id])).status, 404);
+
+    assert.equal((await edit(author.token, reading.recordId, [first.id, extraClass, first.id])).status, 200);
+    const secondRecord = { ...reading, recordId: 'another-reading', rating: 4, sharedClassIds: [first.id] };
+    assert.equal((await post(author.token, 'createRecord', secondRecord)).status, 200);
+    const shelf = await (await classShelf(student.token, first.id)).json() as ClassBook[];
+    const entry = shelf.find((item) => item.title === '기록만 있는 책');
+    assert.ok(entry);
+    assert.deepEqual([entry.friendCount, entry.chatbotCount], [1, 0]);
+    const shared = await (await classShelf(student.token, first.id, entry.id)).json() as ClassBookDetail;
+    assert.deepEqual(shared.records.map((item) => item.nickname), ['other-student', 'other-student']);
+    assert.ok(shared.records.some((item) => item.rating === 4));
+    assert.equal(shared.records.some((item) => Object.hasOwn(item, 'sharedClassIds') || Object.hasOwn(item, 'ownerUid')), false);
+    assert.equal((await classShelf(outsider.token, first.id, entry.id)).status, 404);
+    assert.equal((await edit(author.token, reading.recordId, [extraClass])).status, 200);
+    assert.equal((await post(author.token, 'deleteRecord', { recordId: secondRecord.recordId })).status, 200);
+    assert.equal((await classShelf(student.token, first.id, entry.id)).status, 404);
+    assert.equal((await classShelf(otherTeacher.token, extraClass, entry.id)).status, 200);
+
+    const reflection = {
+      kind: 'reflection', recordId: 'reflection-record', classId: first.id, chatbotId: 'shared-original',
+      answers: { after: '내 생각은 그대로 이어가고 싶어요.' },
+    };
+    const source = { action: 'reflectionContext', chatbotId: reflection.chatbotId, classId: first.id };
+    const before = await (await request(author.token, source)).json() as { needsBook: boolean };
+    assert.equal(before.needsBook, true);
+    assert.equal((await request(outsider.token, source)).status, 404);
+    assert.equal((await post(author.token, 'createRecord', reflection)).status, 409);
+    const firstReflection = await post(author.token, 'createRecord', { ...reflection, confirmBook: true, sharedClassIds: [first.id] });
+    assert.equal(firstReflection.status, 200);
+    const { bookId: reflected } = await firstReflection.json() as { bookId: string };
+    const after = await (await request(author.token, source)).json() as { needsBook: boolean };
+    assert.equal(after.needsBook, false);
+    const again = await post(author.token, 'createRecord', { ...reflection, recordId: 'another-reflection' });
+    assert.equal((await again.json() as { bookId: string }).bookId, reflected);
+    const reflectiveBook = await (await personal(reflected)).json() as PersonalBookDetail;
+    assert.equal(reflectiveBook.records.length, 2);
+    assert.equal(reflectiveBook.records[0].characterName, '여우');
+    assert.equal((await post(author.token, 'delete', { bookId: reflected })).status, 409);
+    const publicReflection = await (await classShelf(student.token, first.id, `isbn_${reflectiveBook.isbn}`)).json() as ClassBookDetail;
+    assert.equal(publicReflection.records.length, 1);
+    assert.equal(Object.hasOwn(publicReflection.records[0], 'classId'), false);
+    assert.equal(Object.hasOwn(publicReflection.records[0], 'chatbotId'), false);
+    assert.equal(Object.hasOwn(publicReflection.records[0], 'className'), false);
+
+    assert.equal((await call(student.token, {
+      action: 'updateSharing', chatbotId: reflection.chatbotId, add: [], remove: [first.id],
+    })).status, 200);
+    assert.equal((await request(author.token, source)).status, 404);
+    assert.equal((await call(author.token, undefined, first.id, { shares: 'interpretation', chatbotId: reflection.chatbotId })).status, 404);
+    const withoutSource = await (await classShelf(student.token, first.id, `isbn_${reflectiveBook.isbn}`)).json() as ClassBookDetail;
+    assert.equal(withoutSource.records.length, 1);
+    assert.deepEqual(withoutSource.chatbots, []);
+    assert.equal((await own(author.token, reflection.recordId)).status, 200);
+    await deleteDoc(doc(client, 'chatbots', reflection.chatbotId));
+    assert.equal((await own(author.token, reflection.recordId)).status, 200);
+    assert.equal((await post(author.token, 'updateRecord', {
+      recordId: reflection.recordId, answers: { different: '기록만 고쳐요.' }, sharedClassIds: [],
+    })).status, 200);
+    assert.equal((await classShelf(student.token, first.id, `isbn_${reflectiveBook.isbn}`)).status, 404);
+    assert.equal((await post(author.token, 'deleteRecord', { recordId: reflection.recordId })).status, 200);
+    assert.equal((await own(author.token, reflection.recordId)).status, 404);
+
+    const membership = db.collection('classes').doc(extraClass).collection('classMemberships').doc(author.uid);
+    await membership.delete();
+    assert.equal((await teacherRecords(otherTeacher.token, extraClass)).status, 404);
+    assert.equal((await classShelf(otherTeacher.token, extraClass, entry.id)).status, 404);
+    await db.collection('users').doc(teacher.uid).update({ role: 'student' });
+    assert.equal((await teacherRecords(teacher.token, first.id)).status, 404);
+    assert.equal((await post(author.token, 'deleteRecord', { recordId: reading.recordId })).status, 200);
+    assert.equal((await post(author.token, 'delete', { bookId: readingBook })).status, 200);
+    const protectedRecord = doc(client, 'users', author.uid, 'libraryRecords', 'another-reflection');
+    await assert.rejects(getDocFromServer(protectedRecord), { code: 'permission-denied' });
+    await assert.rejects(setDoc(protectedRecord, { answers: { after: '우회 쓰기' } }), { code: 'permission-denied' });
   });
 });

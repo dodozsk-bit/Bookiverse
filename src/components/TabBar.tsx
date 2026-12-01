@@ -10,6 +10,7 @@ interface TabBarProps<T extends string> {
   activeTab: T;
   onChange: (tabId: T) => void;
   ariaLabel: string;
+  disabled?: boolean;
 }
 
 export function TabBar<T extends string>({
@@ -17,6 +18,7 @@ export function TabBar<T extends string>({
   activeTab,
   onChange,
   ariaLabel,
+  disabled,
 }: TabBarProps<T>) {
   return (
     <div className="tab-bar" role="tablist" aria-label={ariaLabel}>
@@ -28,6 +30,7 @@ export function TabBar<T extends string>({
             type="button"
             role="tab"
             aria-selected={isSelected}
+            disabled={disabled}
             className={`tab-bar__item${
               isSelected ? ' tab-bar__item--active' : ''
             }`}

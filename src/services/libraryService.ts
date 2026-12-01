@@ -1,3 +1,4 @@
+import type { RecordAnswers } from '../types/records';
 import type { BookChoice, BookCoverResults, BookSearchPage, ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../types/library';
 import type { CharacterChatbotDraft } from '../types/chatbot';
 import { getAuthRequestHeaders } from './apiAuth';
@@ -35,3 +36,28 @@ export const removeClassBookShare = (uid: string, classId: string, shareId: stri
 
 export const readBookCovers = (uid: string, isbns: string[]) =>
   libraryRequest<BookCoverResults>(uid, { action: 'covers', isbns: isbns.join(',') });
+
+export const readReflectionContext = (uid: string, classId: string, chatbotId: string) =>
+  libraryRequest<{ bookTitle: string; needsBook: boolean; className: string }>(uid, {
+    action: 'reflectionContext', classId, chatbotId,
+  });
+
+export interface RecordDraft {
+  answers: RecordAnswers;
+  rating?: number;
+  sharedClassIds: string[];
+  confirmBook?: boolean;
+}
+
+export type RecordSource =
+  | { kind: 'reading'; bookId: string }
+  | { kind: 'reflection'; classId: string; chatbotId: string };
+
+export const saveLibraryRecord = (uid: string, recordId: string, draft: RecordDraft,
+  source: RecordSource | undefined) =>
+  libraryRequest<{ id: string; bookId: string }>(uid, {}, {
+    action: source ? 'createRecord' : 'updateRecord', recordId, ...draft, ...source,
+  });
+
+export const deleteLibraryRecord = (uid: string, recordId: string) =>
+  libraryRequest(uid, {}, { action: 'deleteRecord', recordId });

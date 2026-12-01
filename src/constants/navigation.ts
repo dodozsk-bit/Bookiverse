@@ -7,10 +7,8 @@ import {
   LayoutDashboard,
   LibraryBig,
   MessagesSquare,
-  Radio,
   School,
   UserRound,
-  Users,
   WandSparkles,
 } from 'lucide-react';
 import type { ActivityTone } from '../types/bookiverse';
@@ -51,13 +49,6 @@ export const NAV_ITEMS: NavItem[] = [
     mobileLabel: '서재',
     path: '/library',
     icon: LibraryBig,
-  },
-  {
-    id: 'hot-seating',
-    label: '디지털 핫시팅',
-    mobileLabel: '핫시팅',
-    path: '/hot-seating',
-    icon: Users,
   },
   {
     id: 'classes',
@@ -111,13 +102,6 @@ export const TEACHER_NAV_ITEMS: NavItem[] = [
     path: '/teacher/records',
     icon: BookOpenCheck,
   },
-  {
-    id: 'teacher-hot-seating',
-    label: '핫시팅 관리',
-    mobileLabel: '핫시팅',
-    path: '/teacher/hot-seating',
-    icon: Radio,
-  },
 ];
 
 export interface HomeActivityItem {
@@ -153,13 +137,5 @@ export const HOME_ACTIVITIES: HomeActivityItem[] = [
     path: '/library',
     tone: 'beige',
     icon: LibraryBig,
-  },
-  {
-    id: 'hot-seating',
-    title: '디지털 핫시팅',
-    description: '직접 책 속 등장인물이 되어 친구들의 질문에 답해 보세요.',
-    path: '/hot-seating',
-    tone: 'blue',
-    icon: Users,
   },
 ];

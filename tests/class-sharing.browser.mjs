@@ -72,7 +72,7 @@ async function fixture(browser, mode) {
   const coverUrl = 'https://search1.kakaocdn.net/test-cover';
   const coverLookups = [];
   const localBooks = [];
-  if (mode === 'covers') {
+  if (mode === 'covers' || mode === 'records') {
     localBooks.push(
       { id: 'existing', title: card.bookTitle, author: '생텍쥐페리', isbn, chatbotCount: 1, sharedClassIds: [], chatbots: [] },
       { id: 'broken', title: '깨진 표지', author: '', isbn: unavailableIsbn, chatbotCount: 0, sharedClassIds: [], chatbots: [] },
@@ -84,10 +84,31 @@ async function fixture(browser, mode) {
     : route.abort());
   let libraryError = mode === 'library-error';
   let librarySaves = 0;
+  const records = new Map();
   await context.route(/\/api\/library(?:\?|$)/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     if (route.request().method() === 'POST') {
-      const { action, book } = route.request().postDataJSON();
+      const body = route.request().postDataJSON();
+      const { action, book } = body;
+      if (action === 'createRecord' || action === 'updateRecord') {
+        const previous = records.get(body.recordId);
+        const record = {
+          ...previous, id: body.recordId, bookId: body.bookId ?? previous?.bookId ?? 'existing',
+          kind: body.kind ?? previous?.kind, answers: body.answers, rating: body.rating,
+          createdAt: previous?.createdAt ?? Date.now(), updatedAt: Date.now(), sharedClassIds: body.sharedClassIds,
+        };
+        if (body.chatbotId) {
+          assert.equal(body.confirmBook, true);
+          record.characterName = card.characterName;
+          record.creatorNickname = card.creatorNickname;
+        }
+        records.set(record.id, record);
+        return route.fulfill({ json: { id: record.id, bookId: record.bookId } });
+      }
+      if (action === 'deleteRecord') {
+        records.delete(body.recordId);
+        return route.fulfill({ json: { ok: true } });
+      }
       assert.equal(action, 'register');
       librarySaves++;
       const manual = book.kind === 'manual';
@@ -105,10 +126,14 @@ async function fixture(browser, mode) {
       return route.fulfill({ json: Object.fromEntries(requested.map((value) =>
         [value, value === isbn ? coverUrl : 'https://search1.kakaocdn.net/test-broken'])) });
     }
+    if (params.get('action') === 'reflectionContext') {
+      return route.fulfill({ json: { bookTitle: card.bookTitle, needsBook: true, className: '4학년 1반' } });
+    }
     if (params.has('classId')) {
       const item = { id: 'isbn_9780156012195', title: card.bookTitle, author: '생텍쥐페리', friendCount: 1, chatbotCount: 1,
         ...(mode === 'covers' ? { isbn } : {}) };
-      return route.fulfill({ json: params.has('bookId') ? { ...item, friends: [card.creatorNickname], chatbots: [card] } : [item] });
+      return route.fulfill({ json: params.has('bookId') ? { ...item, friends: [card.creatorNickname], chatbots: [card], records: [...records.values()]
+        .filter((record) => record.sharedClassIds.includes(classId)).map((record) => ({ ...record, nickname: '별친구' })) } : [item] });
     }
     if (params.get('action') === 'search') {
       if (params.get('q') === '오류') return route.fulfill({ status: 503, json: { error: '지금은 책 검색을 사용할 수 없어요.' } });
@@ -124,14 +149,15 @@ async function fixture(browser, mode) {
     if (libraryError) {
       return route.fulfill({ status: 503, json: { error: '서재를 연결하지 못했어요.' } });
     }
+    const book = localBooks.find(({ id }) => id === params.get('bookId'));
     return route.fulfill({ json: params.has('bookId')
-      ? localBooks.find(({ id }) => id === params.get('bookId')) : localBooks });
+      ? { ...book, records: [...records.values()].filter((item) => item.bookId === book?.id).reverse() } : localBooks });
   });
   await context.route('**/api/chat?**', (route) => {
     const params = new URL(route.request().url()).searchParams;
     assert.equal(params.get('classId'), classId);
     assert.equal(params.get('chatbotId'), card.id);
-    if (mode === 'blocked') return route.fulfill({ status: 403, json: { error: '테스트 계정 전용' } });
+    if (mode === 'blocked' || mode === 'records') return route.fulfill({ status: 403, json: { error: '테스트 계정 전용' } });
     if (route.request().method() === 'POST') {
       assert.deepEqual(route.request().postDataJSON(), { chatbotId: card.id, history: [], question: '무슨 생각을 했니?' });
       chatTurns++;
@@ -313,6 +339,87 @@ test('ISBN covers are shared across shelf views and failed images show the defau
     await image.waitFor();
     assert.deepEqual(coverLookups.flat().sort(), ['9780061120084', '9780156012195']);
     assert.equal(coverLookups.length, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('reading records and reflections support drafting, consent, sharing and owner management', async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const { page, chatTurns } = await fixture(browser, 'records');
+    await page.goto(origin + '/library/existing');
+    await page.getByRole('tab', { name: '독서 기록 (0)' }).click();
+    await page.getByRole('button', { name: '독서 기록 쓰기' }).click();
+    const scene = page.getByRole('textbox', { name: /가장 기억에 남는 장면/ });
+    await scene.fill('여우와 별을 보는 장면이 기억나요.');
+    await page.getByRole('link', { name: '나의 서재', exact: true }).last().click();
+    await page.getByText('아직 저장하지 않은 내용이 있어요.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '계속 작성하기' }).click();
+    assert.equal(await scene.inputValue(), '여우와 별을 보는 장면이 기억나요.');
+    await page.getByRole('button', { name: '기록 저장하기' }).click();
+    await page.getByRole('tab', { name: '독서 기록 (1)' }).waitFor();
+    await page.getByText('나와 선생님만 보기', { exact: true }).waitFor();
+    await page.getByRole('button', { name: '수정 및 공개 범위 변경' }).click();
+    await page.getByRole('radio', { name: '학급 친구들과 함께 보기' }).check();
+    await page.getByRole('checkbox', { name: '4학년 1반' }).check();
+    await page.getByRole('button', { name: '기록 저장하기' }).click();
+    await page.getByText('공유 중 · 4학년 1반').waitFor();
+    assert.equal(await page.getByRole('button', { name: '서재에서 책 삭제' }).isDisabled(), true);
+
+    await page.goto(origin + classUrl + '/books/isbn_9780156012195');
+    const shared = page.getByRole('region', { name: '친구들의 독서 기록' });
+    await shared.getByText(/별친구 · 작성일/).waitFor();
+    await shared.getByText('기록 읽기').click();
+    await shared.getByText('여우와 별을 보는 장면이 기억나요.').waitFor();
+
+    await page.goto(origin + classUrl + '/chatbots/fox');
+    assert.equal(await page.getByRole('button', { name: '나의 생각 돌아보기' }).count(), 0);
+    await page.getByText('이 계정은 아직 AI 대화를 이용할 수 없어요.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: '친구의 해석 확인하기' }).click();
+    await page.getByRole('button', { name: '나의 생각 돌아보기' }).click();
+    await page.getByRole('textbox', { name: /친구의 해석을 접한 후/ }).fill('내 해석을 계속 이어가고 싶어요.');
+    await page.getByRole('button', { name: '기록 저장하기' }).click();
+    await page.getByRole('alert').getByText(/등록하는 데 동의/).waitFor();
+    await page.getByRole('checkbox', { name: /나의 서재에 함께 등록/ }).check();
+    await page.getByRole('button', { name: '기록 저장하기' }).click();
+    await page.getByRole('link', { name: '나의 서재에서 보기' }).click();
+    await page.getByRole('tab', { name: '해석 탐색 (1)' }).waitFor();
+    await page.getByRole('button', { name: '삭제', exact: true }).click();
+    await page.getByRole('button', { name: '기록 삭제하기' }).click();
+    await page.getByText('기록을 삭제했어요.').waitFor();
+    assert.equal(chatTurns(), 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('student and teacher navigation omit retired activity and bookmarked URLs return home', async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const paths = (locator) => locator.evaluateAll((links) => links.map((link) => link.getAttribute('href')));
+    const student = await fixture(browser, 'student');
+    await student.page.goto(origin + '/hot-seating');
+    await student.page.waitForURL(origin + '/');
+    const studentLinks = ['/', '/create', '/chat', '/library', '/classes', '/mypage'];
+    const studentNav = student.page.getByRole('navigation', { name: '모바일 빠른 메뉴' }).getByRole('link');
+    await studentNav.first().waitFor();
+    assert.deepEqual(await paths(studentNav), studentLinks);
+    assert.deepEqual(await paths(student.page.locator('.activity-grid a')), ['/create', '/chat', '/library']);
+    await student.page.setViewportSize({ width: 1440, height: 900 });
+    assert.deepEqual(await paths(student.page.locator('.app-sidebar nav a')), studentLinks);
+
+    const teacher = await fixture(browser, 'teacher');
+    await teacher.page.goto(origin + '/teacher/hot-seating');
+    await teacher.page.waitForURL(origin + '/');
+    await teacher.page.goto(origin + '/teacher');
+    const teacherLinks = ['/teacher', '/teacher/classes', '/teacher/students', '/teacher/chatbots', '/teacher/records'];
+    const teacherNav = teacher.page.getByRole('navigation', { name: '모바일 빠른 메뉴' }).getByRole('link');
+    await teacherNav.first().waitFor();
+    assert.deepEqual(await paths(teacherNav), teacherLinks);
+    assert.deepEqual(await paths(teacher.page.locator('.teacher-menu-grid a')), teacherLinks.slice(1));
+    await teacher.page.setViewportSize({ width: 1440, height: 900 });
+    assert.deepEqual(await paths(teacher.page.locator('.app-sidebar nav a')), teacherLinks);
   } finally {
     await browser.close();
   }
