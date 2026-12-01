@@ -1,4 +1,4 @@
-import type { BookChoice, BookSearchPage, ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../types/library';
+import type { BookChoice, BookCoverResults, BookSearchPage, ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../types/library';
 import type { CharacterChatbotDraft } from '../types/chatbot';
 import { getAuthRequestHeaders } from './apiAuth';
 
@@ -32,3 +32,6 @@ export const readClassBook = (uid: string, classId: string, bookId: string) =>
   libraryRequest<ClassBookDetail>(uid, { classId, bookId });
 export const removeClassBookShare = (uid: string, classId: string, shareId: string) =>
   libraryRequest(uid, {}, { action: 'removeShare', classId, shareId });
+
+export const readBookCovers = (uid: string, isbns: string[]) =>
+  libraryRequest<BookCoverResults>(uid, { action: 'covers', isbns: isbns.join(',') });

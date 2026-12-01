@@ -45,3 +45,6 @@ export interface ClassBookDetail extends ClassBook {
   chatbots: SharedChatbotCard[];
   removableShares?: { id: string; nickname: string }[];
 }
+
+export const BOOK_COVER_BATCH_SIZE = 8;
+export type BookCoverResults = Partial<Record<string, string | null>>;

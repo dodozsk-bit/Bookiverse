@@ -39,7 +39,7 @@ function ClassBookSession({ uid, id, classId, base, teacher }: {
       {!data ? <LoadLibrary error={error} reload={reload} /> : (
         <>
           <section className="library-panel surface-card page-stack">
-            <BookIdentity book={data} />
+            <BookIdentity uid={uid} book={data} />
             <h2>공유한 친구 {data.friendCount}명</h2>
             <ul>{data.friends.map((name, index) => <li key={index}>{name}</li>)}</ul>
             {teacher && data.removableShares && data.removableShares.length > 0 && (

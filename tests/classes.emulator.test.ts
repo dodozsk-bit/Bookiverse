@@ -1,5 +1,5 @@
 import libraryApi from '../api/library.ts';
-import { reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
+import { reserveBookCovers, reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
 import type { ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../src/types/library.ts';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
@@ -290,6 +290,15 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     assert.equal((await library(student.token, { action: 'search', q: '' })).status, 400);
     for (let attempt = 0; attempt < 12; attempt++) await reserveBookSearch(db, student.uid);
     assert.equal((await library(student.token, { action: 'search', q: '어린 왕자' })).status, 429);
+    for (const amount of [8, 8, 8, 6]) await reserveBookCovers(db, student.uid, amount);
+    const coverParams = { action: 'covers', isbns: '9780156012195' };
+    assert.equal((await library(student.token, coverParams)).status, 429);
+    assert.equal((await library(student.token, { ...coverParams, isbns: '9780156012194' })).status, 400);
+    assert.equal((await library(outsider.token, { action: 'search', q: '' })).status, 400);
+    delete process.env.KAKAO_REST_API_KEY;
+    assert.deepEqual(await (await library(outsider.token, coverParams)).json(), {});
+    process.env.KAKAO_REST_API_KEY = key;
+
     assert.equal((await post(student.token, 'register', { book: manual('   ') })).status, 400);
     const confirmed = await selected(student.uid);
     assert.equal((await post(outsider.token, 'register', { book: confirmed })).status, 400);

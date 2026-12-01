@@ -62,9 +62,26 @@ async function fixture(browser, mode) {
       interpretationReads++;
       return route.fulfill({ json: { card, draft: { personality: original } } });
     }
+    if (!new URL(route.request().url()).searchParams.has('id')) {
+      return route.fulfill({ json: [{ id: classId, name: '4학년 1반' }] });
+    }
     return route.fulfill({ json: { id: classId, name: '4학년 1반', ...(role === 'teacher' ? { code: 'TEST22' } : {}) } });
   });
+  const isbn = '9780156012195';
+  const unavailableIsbn = '9780061120084';
+  const coverUrl = 'https://search1.kakaocdn.net/test-cover';
+  const coverLookups = [];
   const localBooks = [];
+  if (mode === 'covers') {
+    localBooks.push(
+      { id: 'existing', title: card.bookTitle, author: '생텍쥐페리', isbn, chatbotCount: 1, sharedClassIds: [], chatbots: [] },
+      { id: 'broken', title: '깨진 표지', author: '', isbn: unavailableIsbn, chatbotCount: 0, sharedClassIds: [], chatbots: [] },
+      { id: 'manual', title: '직접 입력한 책', author: '', chatbotCount: 0, sharedClassIds: [], chatbots: [] },
+    );
+  }
+  await context.route('https://search1.kakaocdn.net/test-*', (route) => route.request().url() === coverUrl
+    ? route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><rect width="200" height="80" fill="green"/></svg>' })
+    : route.abort());
   let libraryError = mode === 'library-error';
   let librarySaves = 0;
   await context.route(/\/api\/library(?:\?|$)/, (route) => {
@@ -82,8 +99,15 @@ async function fixture(browser, mode) {
       localBooks.unshift(record);
       return route.fulfill({ json: { id: record.id, duplicate: false } });
     }
+    if (params.get('action') === 'covers') {
+      const requested = params.get('isbns').split(',');
+      coverLookups.push(requested);
+      return route.fulfill({ json: Object.fromEntries(requested.map((value) =>
+        [value, value === isbn ? coverUrl : 'https://search1.kakaocdn.net/test-broken'])) });
+    }
     if (params.has('classId')) {
-      const item = { id: 'isbn_9780156012195', title: card.bookTitle, author: '생텍쥐페리', friendCount: 1, chatbotCount: 1 };
+      const item = { id: 'isbn_9780156012195', title: card.bookTitle, author: '생텍쥐페리', friendCount: 1, chatbotCount: 1,
+        ...(mode === 'covers' ? { isbn } : {}) };
       return route.fulfill({ json: params.has('bookId') ? { ...item, friends: [card.creatorNickname], chatbots: [card] } : [item] });
     }
     if (params.get('action') === 'search') {
@@ -116,7 +140,7 @@ async function fixture(browser, mode) {
     return route.fulfill({ json: { allowed: true } });
   });
   return {
-    context, page: await context.newPage(),
+    context, page: await context.newPage(), coverLookups,
     interpretationReads: () => interpretationReads, chatTurns: () => chatTurns, librarySaves: () => librarySaves, recoverLibrary: () => { libraryError = false; },
   };
 }
@@ -262,6 +286,33 @@ test('library handles lookup errors, book registration, preselected creation, an
     await page.getByRole('link', { name: /여우.*대화하기/ }).click();
     await page.waitForURL(`**${classUrl}/chatbots/fox`);
     await page.getByRole('button', { name: '친구의 해석 확인하기' }).waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('ISBN covers are shared across shelf views and failed images show the default', async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const { page, coverLookups } = await fixture(browser, 'covers');
+    await page.goto(origin + '/library');
+    const image = page.getByRole('img', { name: '어린 왕자 표지' });
+    await image.waitFor();
+    await page.waitForFunction(() => document.querySelector('img[alt="어린 왕자 표지"]')?.naturalWidth === 200);
+    assert.equal(await image.evaluate((node) => getComputedStyle(node).objectFit), 'contain');
+    await page.getByRole('link', { name: /깨진 표지/ }).locator('.library-cover svg').waitFor();
+    await page.getByRole('link', { name: /직접 입력한 책/ }).locator('.library-cover svg').waitFor();
+    await page.getByRole('link', { name: /어린 왕자.*등장인물 챗봇/ }).click();
+    await page.getByRole('heading', { name: '어린 왕자' }).waitFor();
+    await image.waitFor();
+    await page.getByRole('link', { name: /나의 서재/ }).filter({ has: page.locator('svg.lucide-arrow-left') }).click();
+    await page.getByRole('link', { name: '학급의 우리들의 서재 보기' }).click();
+    await page.getByRole('link', { name: '4학년 1반' }).click();
+    await image.waitFor();
+    await page.getByRole('link', { name: /어린 왕자.*공유한 친구/ }).click();
+    await image.waitFor();
+    assert.deepEqual(coverLookups.flat().sort(), ['9780061120084', '9780156012195']);
+    assert.equal(coverLookups.length, 1);
   } finally {
     await browser.close();
   }

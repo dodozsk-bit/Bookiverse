@@ -62,3 +62,36 @@ test('prevents unauthenticated and invalid searches and maps provider errors wit
     });
   }
 });
+
+test('cover lookup uses exact ISBN, batches duplicates and returns only safe thumbnails', async () => {
+  const { lookupBookCovers } = await import('../server/bookSearch.ts');
+  const isbn = '9780156012195';
+  const other = '9780061120084';
+  const lookups: string[] = [];
+  let reserved = 0;
+  const reserve = async (count: number) => { reserved += count; };
+  const provider: typeof fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const query = url.searchParams.get('query')!;
+    assert.equal(url.searchParams.get('target'), 'isbn');
+    assert.equal(new Headers(init?.headers).get('Authorization'), `KakaoAK ${key}`);
+    lookups.push(query);
+    return response(query === isbn ? [
+      { isbn: other, thumbnail: 'https://search1.daumcdn.net/wrong-edition' },
+      { isbn, thumbnail: 'https://evil.example/unsafe' },
+      { isbn: `0156012197 ${isbn}`, thumbnail: 'https://search1.kakaocdn.net/fox', contents: key },
+    ] : [{ isbn: other, thumbnail: '' }]);
+  };
+  const result = await lookupBookCovers(`${isbn},${isbn},${other}`, reserve, provider, key);
+  assert.deepEqual(result, { [isbn]: 'https://search1.kakaocdn.net/fox', [other]: null });
+  assert.deepEqual(lookups, [isbn, other]);
+  assert.equal(reserved, 2);
+  assert.equal(JSON.stringify(result).includes(key), false);
+  assert.equal((await libraryApi.fetch(new Request(`http://local/api/library?action=covers&isbns=${isbn}`))).status, 401);
+  for (const invalid of [null, '9780156012194', Array(9).fill(isbn).join(',')]) {
+    await assert.rejects(lookupBookCovers(invalid, reserve, provider, key), { status: 400 });
+  }
+  assert.deepEqual(await lookupBookCovers(isbn, reserve, provider, ''), {});
+  assert.deepEqual(await lookupBookCovers(isbn, reserve, async () => new Response(null, { status: 429 }), key), {});
+  await assert.rejects(lookupBookCovers(isbn, async () => { throw new Error('quota'); }, provider, key), /quota/);
+});

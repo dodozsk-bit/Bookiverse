@@ -1,5 +1,5 @@
 import { getFirestore } from 'firebase-admin/firestore';
-import { reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
+import { lookupBookCovers, reserveBookCovers, reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
 import { ClassError } from '../server/classes.ts';
 import { firebaseApp, verifiedUid } from '../server/firebaseAdmin.ts';
 import { classLibrary, deleteBook, personalLibrary, refineBook, registerBook, removeBookShare, saveLinkedChatbot, shareBook } from '../server/library.ts';
@@ -16,6 +16,10 @@ export default {
       const db = getFirestore(firebaseApp());
       if (request.method === 'GET') {
         const params = new URL(request.url).searchParams;
+        if (params.get('action') === 'covers') {
+          if (params.getAll('isbns').length !== 1) throw new ClassError(400, '책의 ISBN을 확인해 주세요.');
+          return json(await lookupBookCovers(params.get('isbns'), (count) => reserveBookCovers(db, uid, count)));
+        }
         if (params.get('action') === 'search') return json(await searchBooks(uid, params, () => reserveBookSearch(db, uid)));
         const classId = params.get('classId');
         const bookId = params.get('bookId');

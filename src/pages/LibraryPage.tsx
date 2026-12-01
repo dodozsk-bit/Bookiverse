@@ -32,7 +32,7 @@ function LibraryList({ uid }: { uid: string }) {
           <p className="status-pill status-pill--sage">내가 만든 챗봇 {data.reduce((sum, book) => sum + book.chatbotCount, 0)}개</p>
           <Link className="btn btn-secondary" to="/classes?view=library">학급의 우리들의 서재 보기</Link>
         </div>
-        <BookList books={data} to={(id) => `/library/${id}`} />
+        <BookList uid={uid} books={data} to={(id) => `/library/${id}`} />
       </> : <LoadLibrary error={error} reload={reload} />}
       {register && <BookPicker uid={uid} onClose={() => setRegister(false)} onPick={async (choice) => {
         const result = await registerPersonalBook(uid, choice);
@@ -73,7 +73,7 @@ function BookDetail({ uid, id, student }: { uid: string; id: string; student: bo
       {!data ? <LoadLibrary error={error} reload={reload} /> : (
         <>
           <section className="library-panel surface-card page-stack">
-            <BookIdentity book={data} />
+            <BookIdentity uid={uid} book={data} />
             <p>{data.sharedClassIds.length ? `책을 ${data.sharedClassIds.length}개 학급에 공유 중이에요.` : '책을 직접 공유한 학급이 없어요.'}</p>
             {data.source === 'legacy' && <p>기존 챗봇의 제목에서 가져온 책이에요. 정확한 판본을 선택해 연결할 수 있어요.</p>}
             <div className="chat-gallery-actions">

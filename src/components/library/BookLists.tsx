@@ -18,7 +18,8 @@ export function LoadLibrary({ error, reload }: { error: string; reload: () => vo
 
 const normalize = (text: string) => text.normalize('NFKC').trim().toLocaleLowerCase('ko');
 
-export function BookList({ books, to, showShared = false }: {
+export function BookList({ uid, books, to, showShared = false }: {
+  uid: string;
   books: (ClassBook | PersonalBook)[];
   to: (id: string) => string;
   showShared?: boolean;
@@ -44,7 +45,7 @@ export function BookList({ books, to, showShared = false }: {
       {filtered.length ? <ul className="library-grid">
         {filtered.map((book) => <li key={book.id}>
           <Link className="library-card surface-card" to={to(book.id)}>
-            <BookCover title={book.title} />
+            <BookCover title={book.title} isbn={book.isbn} uid={uid} />
             <strong>{book.title}</strong>
             {book.author && <p>{book.author}</p>}
             {'friendCount' in book ? <p>공유한 친구 {book.friendCount}명</p> : (
@@ -58,10 +59,10 @@ export function BookList({ books, to, showShared = false }: {
   );
 }
 
-export function BookIdentity({ book }: { book: BookInfo }) {
+export function BookIdentity({ uid, book }: { uid: string; book: BookInfo }) {
   return (
     <div className="library-identity">
-      <BookCover title={book.title} />
+      <BookCover title={book.title} isbn={book.isbn} uid={uid} />
       <div><h1>{book.title}</h1>{book.author && <p>{book.author}</p>}</div>
     </div>
   );
@@ -76,7 +77,7 @@ export function ClassBookList({ uid, classId, base }: { uid: string; classId: st
         <h2 id="class-library-heading">우리들의 서재</h2>
         <p>친구들이 등록한 책과 다양한 생각을 만나 보세요.</p>
       </div>
-      {data ? <BookList books={data} to={(id) => `${base}/${classId}/books/${id}`} showShared />
+      {data ? <BookList uid={uid} books={data} to={(id) => `${base}/${classId}/books/${id}`} showShared />
         : <LoadLibrary error={error} reload={reload} />}
     </section>
   );

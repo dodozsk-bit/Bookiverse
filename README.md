@@ -129,7 +129,7 @@ node --experimental-strip-types --test tests/trialChat.test.ts
 3. 위의 학급 기능과 같은 Vercel 로컬 개발 서버 명령으로 실행합니다. 키가 비어 있거나 검색 제공자가 응답하지 않아도 책 직접 입력, 기존 서재 조회, 서재 도서 선택은 이용할 수 있습니다.
 4. 앱의 **통계 → 쿼터**에서 적용된 한도를 확인합니다. 카카오 안내 기준 책 검색은 일 30,000건이며 Daum 검색 전체 합산은 일 50,000건입니다. Bookiverse는 계정당 최근 1분 12회, 최근 1시간 60회로 별도 제한합니다.
 
-검색 API는 [공식 REST API 문서](https://developers.kakao.com/docs/ko/daum-search/dev-guide#search-book)에 따라 페이지당 10건을 요청하고, 최대 50페이지와 응답의 종료 신호를 반영합니다. 검색 결과 화면에서 출처와 원본 CDN 표지를 표시합니다. 검색 결과 목록·표지 URL·이미지 파일·출판사·상세 URL은 Firestore에 보관하지 않습니다. 선택한 책의 제목·작가·유효한 ISBN 또는 판본 식별값만 서재 등록 데이터로 사용합니다. 저장된 서재에서는 기본 표지가 표시됩니다.
+검색 API는 [공식 REST API 문서](https://developers.kakao.com/docs/ko/daum-search/dev-guide#search-book)에 따라 페이지당 10건을 요청하고, 최대 50페이지와 응답의 종료 신호를 반영합니다. 검색 결과 화면에서 출처와 원본 CDN 표지를 표시합니다. 검색 결과 목록·표지 URL·이미지 파일·출판사·상세 URL은 Firestore에 보관하지 않습니다. 선택한 책의 제목·작가·유효한 ISBN 또는 판본 식별값만 서재 등록 데이터로 사용합니다. 서재도 화면에 가까운 ISBN 보유 도서의 표지를 실시간 조회합니다. 목록과 상세에서 같은 ISBN은 브라우저 메모리로 5분간 재사용하며, 새로고침하면 다시 조회합니다. ISBN이 없거나 조회·이미지 로딩에 실패하면 기본 표지를 표시합니다. 표지 조회는 기존 검색과 별도로 계정당 최근 1분 30건, 최근 1시간 120건으로 제한합니다.
 
 [카카오 운영정책](https://developers.kakao.com/terms/ko/site-policies)은 캐시의 사용 목적과 최신화를 제한합니다. [카카오 담당자 안내](https://devtalk.kakao.com/t/api-daum-search/152062)는 사용자가 고른 최소 정보의 캐시와 갱신을 다루며, 학급 공유를 위한 장기 보관 범위와 갱신 주기를 확정하지 않습니다. [표지 안내](https://devtalk.kakao.com/t/api/152780)는 개인 기기에 저장하는 사례입니다. 운영 앱에 키를 등록하기 전에 Bookiverse의 선택 도서 최소 정보 보관과 학급 내 표시 범위를 카카오에 확인하세요.
 
