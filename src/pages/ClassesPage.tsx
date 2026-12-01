@@ -1,7 +1,9 @@
+import { ClassBookList } from '../components/library/BookLists';
+import { TabBar } from '../components/TabBar';
 import { ClassChatbotGallery } from '../components/chatbot/ClassChatbotGallery';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ChevronRight, Copy, School } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams, useParams } from 'react-router-dom';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { useAuth } from '../contexts/AuthContext';
@@ -46,6 +48,8 @@ function LoadingResult({ error, retry }: { error?: string; retry: () => void }) 
 
 function ClassList({ uid, teacher, base }: { uid: string; teacher: boolean; base: string }) {
   const navigate = useNavigate();
+  const [listParams] = useSearchParams();
+  const classSuffix = listParams.get('view') === 'library' ? '?view=library' : '';
   const [load] = useState(() => () => listClasses(uid));
   const [version, setVersion] = useState(0);
   const [state, setState] = useClassData<ClassSummary[]>(load, version);
@@ -118,7 +122,7 @@ function ClassList({ uid, teacher, base }: { uid: string; teacher: boolean; base
         <ul className="classes-list">
           {[...classes].sort((a, b) => a.name.localeCompare(b.name, 'ko')).map(({ id, name }) => (
             <li key={id}>
-              <Link className="surface-card classes-link" to={`${base}/${id}`}>
+              <Link className="surface-card classes-link" to={`${base}/${id}${classSuffix}`}>
                 <School size={20} aria-hidden="true" />
                 <span>{name}</span>
                 <ChevronRight size={18} aria-hidden="true" />
@@ -138,6 +142,8 @@ function ClassList({ uid, teacher, base }: { uid: string; teacher: boolean; base
 
 function ClassDetail({ uid, id, base }: { uid: string; id: string; base: string }) {
   const { state: navigationState } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'library' ? 'library' : 'chatbots';
   const [load] = useState(() => () => getClassDetails(uid, id));
   const [version, setVersion] = useState(0);
   const [state, setState] = useClassData<ClassDetails>(load, version);
@@ -188,7 +194,11 @@ function ClassDetail({ uid, id, base }: { uid: string; id: string; base: string 
               ) : <p>아직 참여한 학생이 없어요.</p>}
             </section>
           )}
-          <ClassChatbotGallery uid={uid} classId={id} base={base} teacher={classroom.code !== undefined} />
+          <TabBar tabs={[{ id: 'chatbots', label: '친구들의 챗봇' }, { id: 'library', label: '우리들의 서재' }]}
+            activeTab={view} onChange={(value) => setParams(value === 'library' ? { view: value } : {}, { replace: true })}
+            ariaLabel="학급 활동" />
+          {view === 'library' ? <ClassBookList uid={uid} classId={id} base={base} />
+            : <ClassChatbotGallery uid={uid} classId={id} base={base} teacher={classroom.code !== undefined} />}
         </>
       )}
     </section>

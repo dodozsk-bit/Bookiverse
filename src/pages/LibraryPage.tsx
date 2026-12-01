@@ -1,151 +1,139 @@
-import { useState } from 'react';
-import {
-  BookMarked,
-  Bot,
-  Calendar,
-  LibraryBig,
-  PenLine,
-  Plus,
-  Sprout,
-  Star,
-} from 'lucide-react';
-import { EmptyState } from '../components/EmptyState';
+import { useLibraryData } from '../components/library/useLibraryData';
+import { useRef, useState } from 'react';
+import { ArrowLeft, BookPlus, Bot } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
-import { TabBar, type TabOption } from '../components/TabBar';
-import { UpcomingNotice } from '../components/UpcomingNotice';
-import './LibraryPage.css';
+import { EmptyState } from '../components/EmptyState';
+import { BookPicker } from '../components/library/BookPicker';
+import { BookIdentity, BookList, LoadLibrary } from '../components/library/BookLists';
+import { ChatbotSharing, ClassSharingDialog } from '../components/chatbot/ChatbotSharing';
+import { useAuth } from '../contexts/AuthContext';
+import { getSharingStatus, listClasses } from '../services/classService';
+import { deletePersonalBook, listPersonalBooks, readPersonalBook, refinePersonalBook, registerPersonalBook, sharePersonalBook } from '../services/libraryService';
+import type { ChatbotSharingStatus } from '../types/chatbot';
 
-type LibraryTab = 'mine' | 'friends';
+const BOOK_SHARE_MESSAGE = '책을 공유하면 같은 학급 친구들이 내가 등록한 책을 볼 수 있어요. 아직 공유하지 않은 챗봇과 독서 기록은 공개되지 않아요. 책 공유를 취소해도 공유한 챗봇의 책 정보는 학급 서재에 계속 표시될 수 있어요.';
 
-const LIBRARY_TABS: TabOption<LibraryTab>[] = [
-  { id: 'mine', label: '나의 서재' },
-  { id: 'friends', label: '친구들의 서재' },
-];
-
-const PLANNED_RECORD_FIELDS = [
-  { label: '책 제목', icon: BookMarked },
-  { label: '책 표지', icon: LibraryBig },
-  { label: '읽은 날짜', icon: Calendar },
-  { label: '별점', icon: Star },
-  { label: '인상 깊었던 내용 및 감상', icon: PenLine },
-  { label: '해당 책과 관련하여 제작한 등장인물 챗봇', icon: Bot },
-] as const;
-
-export function LibraryPage() {
-  const [activeTab, setActiveTab] = useState<LibraryTab>('mine');
-
+function LibraryList({ uid }: { uid: string }) {
+  const [load] = useState(() => () => listPersonalBooks(uid));
+  const { data, error, reload } = useLibraryData(load);
+  const [register, setRegister] = useState(false);
+  const [status, setStatus] = useState('');
   return (
     <div className="page-stack">
-      <PageHeader
-        title="우리들의 서재"
-        description="나의 독서 경험을 기록하고 친구들이 읽은 책을 만나 보세요."
-        badgeText="디지털 책장 · 기록 기능 준비 중"
-        actions={
-          activeTab === 'mine' ? (
-            <button
-              type="button"
-              className="btn btn-upcoming"
-              disabled
-              title="독서 기록 등록 기능은 다음 단계에서 연결될 예정입니다."
-            >
-              <Plus size={18} aria-hidden="true" />
-              <span>책 추가하기 (준비 중)</span>
-            </button>
-          ) : undefined
-        }
-      />
-
-      <UpcomingNotice
-        tone="beige"
-        title="독서 기록 저장 및 친구 서재 공유 기능을 준비하고 있어요"
-        description="데이터베이스 연결 후에는 읽은 책의 표지가 아래 디지털 책장에 한 권씩 차곡차곡 진열됩니다."
-      />
-
-      <div className="library-toolbar">
-        <TabBar
-          tabs={LIBRARY_TABS}
-          activeTab={activeTab}
-          onChange={setActiveTab}
-          ariaLabel="서재 분류"
-        />
-        {activeTab === 'mine' && (
-          <p className="library-toolbar__hint">
-            &lsquo;책 추가하기&rsquo; 버튼은 다음 단계에서 활성화됩니다.
-          </p>
-        )}
-      </div>
-
-      {/* Digital Bookshelf Display */}
-      <section
-        className="bookshelf-stage surface-card"
-        aria-label={
-          activeTab === 'mine' ? '나의 디지털 책장' : '친구들의 디지털 책장'
-        }
-      >
-        <div className="bookshelf-stage__top">
-          <div className="bookshelf-stage__label">
-            <Sprout size={18} aria-hidden="true" />
-            <span>
-              {activeTab === 'mine' ? '나의 서재 책장' : '친구들의 서재 책장'}
-            </span>
-          </div>
-          <span className="status-pill status-pill--beige">0권 진열됨</span>
+      <PageHeader title="나의 서재" description="책 속에서 만난 인물과 나의 생각을 모아 보세요."
+        actions={<button type="button" className="btn btn-primary" onClick={() => setRegister(true)}>
+          <BookPlus size={17} aria-hidden="true" /> 책 등록하기
+        </button>} />
+      {status && <p role="status" className="chat-gallery-status">{status}</p>}
+      {data ? <>
+        <div className="library-stats">
+          <p className="status-pill status-pill--beige">등록한 책 {data.length}권</p>
+          <p className="status-pill status-pill--sage">내가 만든 챗봇 {data.reduce((sum, book) => sum + book.chatbotCount, 0)}개</p>
+          <Link className="btn btn-secondary" to="/classes?view=library">학급의 우리들의 서재 보기</Link>
         </div>
-
-        <div className="bookshelf-wall">
-          <EmptyState
-            icon={LibraryBig}
-            tone="beige"
-            statusLabel="빈 책장 · 준비 중"
-            title={
-              activeTab === 'mine'
-                ? '아직 책장에 꽂힌 책이 없어요'
-                : '아직 친구들의 독서 기록이 없어요'
-            }
-            description={
-              activeTab === 'mine'
-                ? '책 추가하기 기능이 열리면 내가 읽은 책 표지와 감상평을 따뜻한 디지털 책장에 진열할 수 있어요.'
-                : '학급 친구들이 읽은 책과 감상평을 공유하면 서로의 책장을 둘러보며 새로운 책을 발견할 수 있어요.'
-            }
-            action={
-              activeTab === 'mine' ? (
-                <button type="button" className="btn btn-upcoming" disabled>
-                  <Plus size={17} aria-hidden="true" />
-                  <span>책 추가하기 (준비 중)</span>
-                </button>
-              ) : undefined
-            }
-          />
-          <div className="bookshelf-ledge" aria-hidden="true" />
-        </div>
-      </section>
-
-      <section
-        className="library-fields surface-card"
-        aria-labelledby="library-fields-heading"
-      >
-        <div className="library-fields__header">
-          <h2 id="library-fields-heading" className="section-heading">
-            앞으로 서재에 담길 독서 기록
-          </h2>
-          <span className="status-pill status-pill--sage">저장 예정 항목</span>
-        </div>
-
-        <ul className="library-fields__grid">
-          {PLANNED_RECORD_FIELDS.map((field) => {
-            const Icon = field.icon;
-            return (
-              <li key={field.label} className="library-field-chip">
-                <span className="library-field-chip__icon" aria-hidden="true">
-                  <Icon size={17} />
-                </span>
-                <span>{field.label}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+        <BookList books={data} to={(id) => `/library/${id}`} />
+      </> : <LoadLibrary error={error} reload={reload} />}
+      {register && <BookPicker uid={uid} onClose={() => setRegister(false)} onPick={async (choice) => {
+        const result = await registerPersonalBook(uid, choice);
+        setStatus(result.duplicate ? '이미 나의 서재에 있는 책이에요.' : '나의 서재에 책을 등록했어요.');
+        setRegister(false);
+        reload();
+      }} />}
     </div>
   );
 }
 
+function BookDetail({ uid, id, student }: { uid: string; id: string; student: boolean }) {
+  const navigate = useNavigate();
+  const [load] = useState(() => () => readPersonalBook(uid, id));
+  const { data, error, reload } = useLibraryData(load);
+  const [classes, setClasses] = useState<{ id: string; name: string }[] | null>(null);
+  const [refining, setRefining] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const locked = useRef(false);
+  const [actionError, setActionError] = useState('');
+  const [chatShare, setChatShare] = useState<{ id: string; name: string; status: ChatbotSharingStatus } | null>(null);
+  const create = `/create?book=${encodeURIComponent(id)}`;
+
+  async function action(run: () => Promise<void>) {
+    if (locked.current) return;
+    locked.current = true;
+    setBusy(true);
+    setActionError('');
+    try { await run(); }
+    catch (failure) { setActionError(failure instanceof Error ? failure.message : '잠시 후 다시 시도해 주세요.'); }
+    finally { locked.current = false; setBusy(false); }
+  }
+
+  return (
+    <div className="page-stack">
+      <div><Link className="btn btn-secondary" to="/library"><ArrowLeft size={16} aria-hidden="true" /> 나의 서재</Link></div>
+      {!data ? <LoadLibrary error={error} reload={reload} /> : (
+        <>
+          <section className="library-panel surface-card page-stack">
+            <BookIdentity book={data} />
+            <p>{data.sharedClassIds.length ? `책을 ${data.sharedClassIds.length}개 학급에 공유 중이에요.` : '책을 직접 공유한 학급이 없어요.'}</p>
+            {data.source === 'legacy' && <p>기존 챗봇의 제목에서 가져온 책이에요. 정확한 판본을 선택해 연결할 수 있어요.</p>}
+            <div className="chat-gallery-actions">
+              {student && <button className="btn btn-primary" type="button" disabled={busy}
+                onClick={() => void action(async () => setClasses(await listClasses(uid)))}>학급에 책 공유하기</button>}
+              {data.source !== 'search' && <button className="btn btn-secondary" type="button" disabled={busy}
+                onClick={() => setRefining(true)}>검색 도서 정보 연결</button>}
+              <button className="btn btn-secondary" type="button" disabled={busy || data.chatbotCount > 0}
+                onClick={() => setRemoving(true)}>서재에서 책 삭제</button>
+            </div>
+            {data.chatbotCount > 0 && <p>책에 연결된 챗봇이 있으면 삭제할 수 없어요.</p>}
+            {removing && <div className="page-stack">
+              <p>나의 서재에서 이 책을 삭제할까요? 이 책을 직접 공유한 학급에서도 책이 사라져요.</p>
+              <div className="chat-gallery-actions">
+                <button type="button" className="btn btn-primary" disabled={busy}
+                  onClick={() => void action(async () => { await deletePersonalBook(uid, id); navigate('/library'); })}>책 삭제하기</button>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setRemoving(false)}>취소</button>
+              </div>
+            </div>}
+            {actionError && <p role="alert">{actionError}</p>}
+          </section>
+          <section className="page-stack" aria-labelledby="book-chatbots">
+            <h2 id="book-chatbots">내가 만든 등장인물 챗봇</h2>
+            {data.chatbots.length ? <div className="chat-gallery-grid">
+              {data.chatbots.map((bot) => <article className="character-card surface-card" key={bot.id}>
+                <h3>{bot.characterName}</h3>
+                <div className="chat-gallery-actions">
+                  <Link className="btn btn-primary" to={`/chat/${bot.id}`}>대화하기</Link>
+                  <Link className="btn btn-secondary" to={`/create?edit=${bot.id}`}>해석 수정하기</Link>
+                  {student && <button className="btn btn-soft-sage" type="button" disabled={busy}
+                    onClick={() => void action(async () => {
+                      setChatShare({ id: bot.id, name: bot.characterName, status: await getSharingStatus(uid) });
+                    })}>챗봇 공유</button>}
+                </div>
+              </article>)}
+            </div> : <EmptyState icon={Bot} title="이 책으로 만든 챗봇이 아직 없어요"
+              description="기억에 남는 등장인물을 골라 챗봇을 만들어 보세요." />}
+            <div><Link className="btn btn-soft-sage" to={create}>이 책으로 챗봇 만들기</Link></div>
+          </section>
+          {classes && <ClassSharingDialog name={data.title} classes={classes} shared={data.sharedClassIds}
+            description={BOOK_SHARE_MESSAGE} saveSharing={(add, remove) => sharePersonalBook(uid, id, add, remove)}
+            onSave={() => { setClasses(null); reload(); }} onClose={() => setClasses(null)} />}
+          {refining && <BookPicker uid={uid} searchOnly onClose={() => setRefining(false)} onPick={async (choice) => {
+            if (choice.kind !== 'search') return;
+            await refinePersonalBook(uid, id, choice.selection);
+            setRefining(false);
+            reload();
+          }} />}
+          {chatShare && <ChatbotSharing uid={uid} id={chatShare.id} name={chatShare.name} status={chatShare.status}
+            onSave={() => setChatShare(null)} onClose={() => setChatShare(null)} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function LibraryPage() {
+  const { userProfile } = useAuth();
+  const { bookId } = useParams();
+  if (!userProfile) return null;
+  return bookId ? <BookDetail key={`${userProfile.uid}:${bookId}`} uid={userProfile.uid} id={bookId}
+    student={userProfile.role === 'student'} /> : <LibraryList key={userProfile.uid} uid={userProfile.uid} />;
+}

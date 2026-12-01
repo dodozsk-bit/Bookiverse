@@ -11,9 +11,22 @@ export function ChatbotSharing({ uid, id, name, status, onSave, onClose }: {
   onSave: (classes: string[]) => void;
   onClose: () => void;
 }) {
+  return <ClassSharingDialog name={name} classes={status.classes} shared={status.byChatbot[id] ?? []}
+    description="공유하면 학급 친구들이 이 챗봇과 대화하고 내가 작성한 해석을 읽을 수 있어요. 체크를 풀면 그 학급의 공유가 취소돼요."
+    saveSharing={(add, remove) => updateSharing(uid, id, add, remove)} onSave={onSave} onClose={onClose} />;
+}
+
+export function ClassSharingDialog({ name, classes, shared, description, saveSharing, onSave, onClose }: {
+  name: string;
+  classes: ChatbotSharingStatus['classes'];
+  shared: string[];
+  description: string;
+  saveSharing: (add: string[], remove: string[]) => Promise<unknown>;
+  onSave: (classes: string[]) => void;
+  onClose: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const busy = useRef(false);
-  const shared = status.byChatbot[id] ?? [];
   const [selection, setSelection] = useState(() => shared);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +40,7 @@ export function ChatbotSharing({ uid, id, name, status, onSave, onClose }: {
     setPending(true);
     setError('');
     try {
-      await updateSharing(uid, id, selection.filter((item) => !shared.includes(item)),
+      await saveSharing(selection.filter((item) => !shared.includes(item)),
         shared.filter((item) => !selection.includes(item)));
       onSave(selection);
     } catch (failure) {
@@ -43,12 +56,12 @@ export function ChatbotSharing({ uid, id, name, status, onSave, onClose }: {
       onCancel={(event) => { event.preventDefault(); if (!busy.current) onClose(); }}>
       <h2 id="chatbot-share-title">{name} · 학급에 공유</h2>
       <form onSubmit={save}>
-        {status.classes.length ? (
+        {classes.length ? (
           <>
-            <p>공유하면 학급 친구들이 이 챗봇과 대화하고 내가 작성한 해석을 읽을 수 있어요. 체크를 풀면 그 학급의 공유가 취소돼요.</p>
+            <p>{description}</p>
             <fieldset disabled={pending} className="chat-share-choices">
               <legend>공유할 학급</legend>
-              {status.classes.map(({ id: classId, name: className }) => (
+              {classes.map(({ id: classId, name: className }) => (
                 <label key={classId}>
                   <input type="checkbox" checked={selection.includes(classId)}
                     onChange={(event) => {
@@ -60,11 +73,11 @@ export function ChatbotSharing({ uid, id, name, status, onSave, onClose }: {
               ))}
             </fieldset>
           </>
-        ) : <p>챗봇을 나누려면 먼저 선생님께 받은 코드로 학급에 참여해 주세요.</p>}
+        ) : <p>학급에 공유하려면 먼저 선생님께 받은 코드로 학급에 참여해 주세요.</p>}
         {error && <p role="alert">{error}</p>}
         <div className="chat-gallery-actions">
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={onClose}>닫기</button>
-          {status.classes.length
+          {classes.length
             ? <button type="submit" className="btn btn-primary" disabled={pending}>{pending ? '저장 중…' : '공유 상태 저장'}</button>
             : <Link className="btn btn-primary" to="/classes">학급 참여하러 가기</Link>}
         </div>

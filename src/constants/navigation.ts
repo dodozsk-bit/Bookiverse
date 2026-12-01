@@ -47,7 +47,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'library',
-    label: '우리들의 서재',
+    label: '나의 서재',
     mobileLabel: '서재',
     path: '/library',
     icon: LibraryBig,
@@ -148,8 +148,8 @@ export const HOME_ACTIVITIES: HomeActivityItem[] = [
   },
   {
     id: 'library',
-    title: '우리들의 서재',
-    description: '읽은 책을 기록하고 친구들의 독서 경험을 살펴보세요.',
+    title: '나의 서재',
+    description: '나의 책과 등장인물을 모으고 학급 친구들이 공유한 책을 만나 보세요.',
     path: '/library',
     tone: 'beige',
     icon: LibraryBig,

@@ -9,7 +9,7 @@ interface CharacterDraftReviewProps {
   onRevise: () => void;
   onSave: () => void;
   saving: boolean;
-  saveFailed: boolean;
+  saveFailed: string;
 }
 
 export function CharacterDraftReview({ draft, onEdit, onRevise, onSave, saving, saveFailed }: CharacterDraftReviewProps) {
@@ -25,7 +25,7 @@ export function CharacterDraftReview({ draft, onEdit, onRevise, onSave, saving, 
           <p>대화를 나누어 보니 어떤 점을 더하거나 바꾸고 싶나요?</p>
           <p>입력한 내용은 그대로 남아요. 해석을 수정하러 가면 시험 대화가 초기화돼요.</p>
           {saving && <p id="draft-saving" role="status">챗봇을 저장하고 있어요…</p>}
-          {saveFailed && <p role="alert">저장하지 못했어요. 작성한 내용은 그대로 있으니 다시 시도해 주세요.</p>}
+          {saveFailed && <p role="alert">{saveFailed}</p>}
         </div>
         <div className="draft-save__actions">
           <button type="button" className="btn btn-secondary" onClick={onRevise} disabled={saving}>

@@ -1,13 +1,10 @@
 import {
-  addDoc,
   collection,
   deleteDoc,
   doc,
   getDocFromServer,
   getDocsFromServer,
   query,
-  serverTimestamp,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
@@ -16,6 +13,8 @@ import {
   type CharacterDraftField,
   type SavedCharacterChatbot,
 } from '../types/chatbot';
+import type { BookChoice } from '../types/library';
+import { saveLibraryChatbot } from './libraryService';
 import { firebaseAuth, firestoreDb } from './firebase';
 
 function ownedChatbots(uid: string) {
@@ -60,20 +59,8 @@ export async function getOwnChatbot(uid: string, id: string): Promise<CharacterC
   return cleanDraft(snapshot.data() as CharacterChatbotDraft);
 }
 
-export async function saveOwnChatbot(uid: string, draft: CharacterChatbotDraft, id?: string) {
-  const fields = { ...cleanDraft(draft), updatedAt: serverTimestamp() };
-
-  if (id !== undefined) {
-    await updateDoc(chatbotDocument(uid, id), fields);
-    return;
-  }
-
-  await addDoc(ownedChatbots(uid), {
-    ...fields,
-    ownerId: uid,
-    visibility: 'private',
-    createdAt: serverTimestamp(),
-  });
+export async function saveOwnChatbot(uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice) {
+  return saveLibraryChatbot(uid, cleanDraft(draft), id, book);
 }
 
 export async function deleteOwnChatbot(uid: string, id: string) {

@@ -58,25 +58,37 @@ export function ClassChatbotGallery({ uid, classId, base, teacher }: {
             </span>
           </label>
           {filtered?.length ? (
-            <div className="chat-gallery-grid">
-              {filtered.map(({ id, characterName, bookTitle, creatorNickname }) => (
-                <Link key={id} className="character-card surface-card shared-character-card"
-                  to={`${base}/${classId}/chatbots/${encodeURIComponent(id)}`}>
-                  <div className="character-card__top">
-                    <span className="character-card__avatar"><Bot size={26} aria-hidden="true" /></span>
-                    <div>
-                      <h3>{characterName}</h3>
-                      <p className="character-card__book"><BookOpen size={15} aria-hidden="true" /> {bookTitle}</p>
-                      <p>만든 친구 · {creatorNickname}</p>
-                    </div>
-                  </div>
-                  <span className="btn btn-primary">{teacher ? '해석 보기' : '대화하기'}</span>
-                </Link>
-              ))}
-            </div>
+            <SharedChatbotCards cards={filtered} classId={classId} base={base} teacher={teacher} />
           ) : <EmptyState icon={Search} title="검색한 챗봇을 찾지 못했어요" description="다른 검색어를 적어 보세요." />}
         </>
       )}
     </section>
+  );
+}
+
+export function SharedChatbotCards({ cards, classId, base, teacher, hideBook = false }: {
+  cards: SharedChatbotCard[];
+  classId: string;
+  base: string;
+  teacher: boolean;
+  hideBook?: boolean;
+}) {
+  return (
+    <div className="chat-gallery-grid">
+      {cards.map(({ id, characterName, bookTitle, creatorNickname }) => (
+        <Link key={id} className="character-card surface-card shared-character-card"
+          to={`${base}/${classId}/chatbots/${encodeURIComponent(id)}`}>
+          <div className="character-card__top">
+            <span className="character-card__avatar"><Bot size={26} aria-hidden="true" /></span>
+            <div>
+              <h3>{characterName}</h3>
+              {!hideBook && <p className="character-card__book"><BookOpen size={15} aria-hidden="true" /> {bookTitle}</p>}
+              <p>만든 친구 · {creatorNickname}</p>
+            </div>
+          </div>
+          <span className="btn btn-primary">{teacher ? '해석 보기' : '대화하기'}</span>
+        </Link>
+      ))}
+    </div>
   );
 }

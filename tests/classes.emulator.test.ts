@@ -1,3 +1,6 @@
+import libraryApi from '../api/library.ts';
+import { reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
+import type { ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../src/types/library.ts';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
@@ -246,5 +249,143 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     await save();
     assert.equal((await read(teacher.token, second.id, 'card')).status, 404, 'stale shares do not revive');
     assert.equal(generated, 2);
+  });
+  await context.test('personal and class libraries validate ownership, identity, and live sharing', async () => {
+    const key = 'mock-provider-library-key';
+    process.env.KAKAO_REST_API_KEY = key;
+    context.after(() => { delete process.env.KAKAO_REST_API_KEY; });
+    const outsider = await account('reader-outside', 'student');
+    const params = (extra = {}) => new URLSearchParams({ q: '어린 왕자', ...extra });
+    const selected = async (uid: string, isbn = '9780156012195') => {
+      const page = await searchBooks(uid, params(), async () => {}, async () => Response.json({
+        meta: { is_end: true }, documents: [{ title: '어린 왕자', authors: ['생텍쥐페리'], isbn, publisher: '출판사' }],
+      }), key);
+      return { kind: 'search', selection: page.books[0].selection };
+    };
+    const manual = (title: string, author = '', separate = false) => ({ kind: 'manual', title, author, separate });
+    const draft = {
+      bookTitle: '책', characterName: '여우', selectionReason: '친구 이야기', personality: '차분해요',
+      speechStyle: '천천히', situation: '밀밭', actionsAndThoughts: '아쉬움', textualEvidence: '작품 속 장면',
+    };
+
+    async function library(token: string, query: Record<string, string> = {}, body?: object) {
+      return libraryApi.fetch(new Request(`http://localhost/api/library?${new URLSearchParams(query)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        method: body ? 'POST' : 'GET', body: body ? JSON.stringify(body) : undefined,
+      }));
+    }
+    const post = (token: string, action: string, fields: object = {}) => library(token, {}, { action, ...fields });
+    const getBook = (token: string, bookId: string) => library(token, { bookId });
+    const classBook = (token: string, classId: string, bookId?: string) =>
+      library(token, bookId ? { classId, bookId } : { classId });
+    const change = (token: string, bookId: string, add: string[], remove: string[] = []) =>
+      post(token, 'share', { bookId, add, remove, ownerUid: student.uid });
+    async function register(token: string, book: object) {
+      const result = await post(token, 'register', { book });
+      assert.equal(result.status, 200, JSON.stringify(await result.clone().json()));
+      return await result.json() as { id: string; duplicate: boolean };
+    }
+
+    assert.deepEqual(await (await library(outsider.token)).json(), []);
+    assert.equal((await library(student.token, { action: 'search', q: '' })).status, 400);
+    for (let attempt = 0; attempt < 12; attempt++) await reserveBookSearch(db, student.uid);
+    assert.equal((await library(student.token, { action: 'search', q: '어린 왕자' })).status, 429);
+    assert.equal((await post(student.token, 'register', { book: manual('   ') })).status, 400);
+    const confirmed = await selected(student.uid);
+    assert.equal((await post(outsider.token, 'register', { book: confirmed })).status, 400);
+    assert.deepEqual(await (await library(outsider.token)).json(), [], 'search result selection alone creates no book');
+
+    const duplicates = await Promise.all([register(student.token, confirmed), register(student.token, confirmed)]);
+    const editionId = duplicates[0].id;
+    assert.equal(duplicates[1].id, editionId);
+    assert.deepEqual(duplicates.map((entry) => entry.duplicate).sort(), [false, true]);
+    const firstManual = await register(student.token, manual(' 같은 제목 ', ' 작가 가 '));
+    const secondManual = await register(student.token, manual('같은 제목', '작가 나'));
+    assert.notEqual(firstManual.id, secondManual.id);
+    assert.equal((await post(student.token, 'register', { book: manual('같은 제목') })).status, 409);
+    assert.equal((await register(student.token, manual('같은 제목', '작가 가'))).duplicate, true);
+    const unknown = await register(student.token, manual('작가 미상'));
+    const unknownSeparate = await register(student.token, manual('작가 미상', '', true));
+    assert.notEqual(unknown.id, unknownSeparate.id);
+    assert.equal((await post(student.token, 'register', { book: manual('작가 미상') })).status, 409);
+    const unlinked = await register(outsider.token, manual('같은 제목', '작가 가'));
+    assert.notEqual(unlinked.id, firstManual.id);
+    const noIsbn = await selected(student.uid, '');
+    assert.equal((await register(student.token, noIsbn)).id, (await register(student.token, noIsbn)).id);
+    const owned = await (await library(student.token)).json() as PersonalBook[];
+    assert.deepEqual(owned.map((book) => book.addedAt), owned.map((book) => book.addedAt).sort((a, b) => b - a));
+    assert.equal((await getBook(teacher.token, editionId)).status, 404);
+    assert.equal((await getBook(outsider.token, editionId)).status, 404);
+    await assert.rejects(getDocFromServer(doc(client, 'users', student.uid, 'libraryBooks', editionId)), { code: 'permission-denied' });
+
+    const failed = await post(student.token, 'saveChatbot', { draft: { ...draft, personality: '' }, book: manual('자동 등록 실패') });
+    assert.equal(failed.status, 400);
+    const automatic = await post(student.token, 'saveChatbot', { draft, book: manual('자동 등록', '작가') });
+    assert.equal(automatic.status, 200, JSON.stringify(await automatic.clone().json()));
+    const saved = await automatic.json() as { id: string; bookId: string };
+    assert.equal((await getBook(student.token, saved.bookId)).status, 200);
+    assert.equal((await post(student.token, 'delete', { bookId: saved.bookId })).status, 409);
+    const link = await post(student.token, 'saveChatbot', { draft: { ...draft, characterName: '왕자' }, book: { kind: 'existing', id: editionId } });
+    const firstBot = await link.json() as { id: string; bookId: string };
+    assert.equal(firstBot.bookId, editionId);
+    const move = await post(student.token, 'saveChatbot', { id: saved.id, draft, book: { kind: 'existing', id: editionId } });
+    assert.equal(move.status, 200);
+    const original = await (await getBook(student.token, editionId)).json() as PersonalBookDetail;
+    assert.equal(original.chatbotCount, 2);
+    assert.equal((await post(outsider.token, 'saveChatbot', { id: saved.id, draft })).status, 404);
+    assert.equal((await post(student.token, 'delete', { bookId: saved.bookId })).status, 200);
+
+    const legacyId = 'shared-original';
+    const legacy = await (await getBook(student.token, 'legacy_' + legacyId)).json() as PersonalBookDetail;
+    assert.equal(legacy.source, 'legacy');
+    assert.equal(legacy.author, '');
+    assert.equal(legacy.chatbots[0].id, legacyId);
+    const legacyEdition = await selected(student.uid, '9780061120084');
+    assert.equal((await call(student.token, { action: 'updateSharing', chatbotId: legacyId, add: [first.id], remove: [] })).status, 200);
+    const legacyLink = await post(student.token, 'refine', { bookId: 'legacy_' + legacyId, selection: legacyEdition.selection });
+    assert.equal(legacyLink.status, 200);
+    assert.equal((await call(otherStudent.token, undefined, first.id, { shares: 'interpretation', chatbotId: legacyId })).status, 200);
+
+    const third = await call(otherTeacher.token, { action: 'create', name: '외부 반' });
+    const { id: foreignClass } = await third.json() as ClassSummary;
+    assert.equal((await change(student.token, editionId, [first.id, foreignClass])).status, 404);
+    assert.equal((await change(outsider.token, editionId, [first.id])).status, 404);
+    assert.equal((await change(student.token, editionId, [first.id, first.id, second.id])).status, 200);
+    assert.equal((await change(student.token, editionId, [first.id])).status, 200);
+    const isbId = 'isbn_9780156012195';
+    assert.equal((await classBook(outsider.token, first.id)).status, 404);
+    assert.equal((await classBook(otherTeacher.token, first.id, isbId)).status, 404);
+    const bookOnly = await (await classBook(otherStudent.token, first.id, isbId)).json() as ClassBookDetail;
+    assert.equal(bookOnly.friendCount, 1);
+    assert.deepEqual(bookOnly.chatbots, [], 'private chatbots never appear');
+    assert.equal(bookOnly.removableShares, undefined);
+    const otherEdition = await register(otherStudent.token, await selected(otherStudent.uid));
+    assert.equal((await change(otherStudent.token, otherEdition.id, [first.id])).status, 200);
+    assert.equal((await call(student.token, { action: 'updateSharing', chatbotId: saved.id, add: [first.id], remove: [] })).status, 200);
+    assert.equal((await call(student.token, { action: 'updateSharing', chatbotId: firstBot.id, add: [first.id], remove: [] })).status, 200);
+    const together = await (await classBook(teacher.token, first.id, isbId)).json() as ClassBookDetail;
+    assert.deepEqual([together.friendCount, together.chatbotCount], [2, 2]);
+    assert.deepEqual(Object.keys(together.chatbots[0]).sort(), ['bookTitle', 'characterName', 'creatorNickname', 'id']);
+    const listing = await (await classBook(otherStudent.token, first.id)).json() as ClassBook[];
+    assert.equal(listing.find((book) => book.id === isbId)?.chatbotCount, 2);
+    assert.ok(!Object.hasOwn(listing[0], 'chatbots'));
+
+    const teacherShare = together.removableShares?.find((share) => share.nickname === 'student');
+    assert.ok(teacherShare);
+    assert.equal((await post(otherTeacher.token, 'removeShare', { classId: first.id, shareId: teacherShare.id })).status, 404);
+    assert.equal((await post(teacher.token, 'removeShare', { classId: first.id, shareId: teacherShare.id })).status, 200);
+    assert.equal((await getBook(student.token, editionId)).status, 200);
+    assert.equal((await classBook(teacher.token, second.id, isbId)).status, 200);
+    assert.equal((await change(otherStudent.token, otherEdition.id, [], [first.id])).status, 200);
+    const botOnly = await (await classBook(otherStudent.token, first.id, isbId)).json() as ClassBookDetail;
+    assert.deepEqual([botOnly.friendCount, botOnly.chatbotCount], [1, 2]);
+    for (const chatbotId of [firstBot.id, saved.id]) {
+      assert.equal((await call(student.token, { action: 'updateSharing', chatbotId, add: [], remove: [first.id] })).status, 200);
+    }
+    assert.equal((await classBook(otherStudent.token, first.id, isbId)).status, 404);
+    assert.equal((await change(student.token, secondManual.id, [first.id])).status, 200);
+    assert.equal((await post(student.token, 'delete', { bookId: secondManual.id })).status, 200);
+    assert.equal((await classBook(teacher.token, first.id)).status, 200);
+    assert.equal((await getBook(student.token, secondManual.id)).status, 404);
   });
 });

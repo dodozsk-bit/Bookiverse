@@ -1,8 +1,7 @@
-import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { ClassError, createClass, getClassDetails, joinClass, listClasses } from '../server/classes.ts';
 import { getSharedChatbot, getSharingStatus, listClassChatbots, removeClassChatbot, updateChatbotSharing } from '../server/classChatbots.ts';
-import { firebaseApp, INVALID_TOKEN_CODES } from '../server/firebaseAdmin.ts';
+import { firebaseApp, verifiedUid } from '../server/firebaseAdmin.ts';
 
 function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -15,22 +14,8 @@ export default {
         return json({ error: '지원하지 않는 요청이에요.' }, 405);
       }
 
-      const token = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-      if (!token) throw new ClassError(401, '로그인한 뒤 학급 기능을 이용해 주세요.');
-
-      const app = firebaseApp();
-      let uid: string;
-      try {
-        ({ uid } = await getAuth(app).verifyIdToken(token, true));
-      } catch (error) {
-        if (error && typeof error === 'object' && 'code' in error
-          && typeof error.code === 'string' && INVALID_TOKEN_CODES.has(error.code)) {
-          throw new ClassError(401, '로그인 정보를 확인할 수 없어요. 다시 로그인해 주세요.');
-        }
-        throw error;
-      }
-
-      const db = getFirestore(app);
+      const uid = await verifiedUid(request, (message) => new ClassError(401, message));
+      const db = getFirestore(firebaseApp());
       if (request.method === 'GET') {
         const params = new URL(request.url).searchParams;
         const classId = params.get('id');

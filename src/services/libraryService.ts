@@ -1,0 +1,34 @@
+import type { BookChoice, BookSearchPage, ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../types/library';
+import type { CharacterChatbotDraft } from '../types/chatbot';
+import { getAuthRequestHeaders } from './apiAuth';
+
+async function libraryRequest<T>(uid: string, params: Record<string, string> = {}, body?: object): Promise<T> {
+  const query = new URLSearchParams(params);
+  const response = await fetch(`/api/library${query.size ? `?${query}` : ''}`, {
+    method: body ? 'POST' : 'GET', headers: await getAuthRequestHeaders(uid),
+    body: body ? JSON.stringify(body) : undefined, cache: 'no-store',
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) throw new Error(result?.error ?? '서재에 연결할 수 없어요. 다시 시도해 주세요.');
+  return result;
+}
+
+export const searchLibraryBooks = (uid: string, q: string, target: string, page: number) =>
+  libraryRequest<BookSearchPage>(uid, { action: 'search', q, target, page: String(page) });
+export const listPersonalBooks = (uid: string) => libraryRequest<PersonalBook[]>(uid);
+export const readPersonalBook = (uid: string, bookId: string) => libraryRequest<PersonalBookDetail>(uid, { bookId });
+export const registerPersonalBook = (uid: string, book: BookChoice) =>
+  libraryRequest<{ id: string; duplicate: boolean }>(uid, {}, { action: 'register', book });
+export const saveLibraryChatbot = (uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice) =>
+  libraryRequest<{ id: string; bookId: string }>(uid, {}, { action: 'saveChatbot', draft, id, book });
+export const deletePersonalBook = (uid: string, bookId: string) =>
+  libraryRequest(uid, {}, { action: 'delete', bookId });
+export const refinePersonalBook = (uid: string, bookId: string, selection: string) =>
+  libraryRequest(uid, {}, { action: 'refine', bookId, selection });
+export const sharePersonalBook = (uid: string, bookId: string, add: string[], remove: string[]) =>
+  libraryRequest(uid, {}, { action: 'share', bookId, add, remove });
+export const listClassBooks = (uid: string, classId: string) => libraryRequest<ClassBook[]>(uid, { classId });
+export const readClassBook = (uid: string, classId: string, bookId: string) =>
+  libraryRequest<ClassBookDetail>(uid, { classId, bookId });
+export const removeClassBookShare = (uid: string, classId: string, shareId: string) =>
+  libraryRequest(uid, {}, { action: 'removeShare', classId, shareId });

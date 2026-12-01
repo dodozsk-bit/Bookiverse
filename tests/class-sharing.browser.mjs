@@ -64,6 +64,45 @@ async function fixture(browser, mode) {
     }
     return route.fulfill({ json: { id: classId, name: '4학년 1반', ...(role === 'teacher' ? { code: 'TEST22' } : {}) } });
   });
+  const localBooks = [];
+  let libraryError = mode === 'library-error';
+  let librarySaves = 0;
+  await context.route(/\/api\/library(?:\?|$)/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (route.request().method() === 'POST') {
+      const { action, book } = route.request().postDataJSON();
+      assert.equal(action, 'register');
+      librarySaves++;
+      const manual = book.kind === 'manual';
+      const record = {
+        id: String(librarySaves), title: manual ? book.title : card.bookTitle,
+        author: manual ? book.author : '생텍쥐페리', source: manual ? 'manual' : 'search',
+        addedAt: librarySaves, sharedClassIds: [], chatbotCount: 0, chatbots: [],
+      };
+      localBooks.unshift(record);
+      return route.fulfill({ json: { id: record.id, duplicate: false } });
+    }
+    if (params.has('classId')) {
+      const item = { id: 'isbn_9780156012195', title: card.bookTitle, author: '생텍쥐페리', friendCount: 1, chatbotCount: 1 };
+      return route.fulfill({ json: params.has('bookId') ? { ...item, friends: [card.creatorNickname], chatbots: [card] } : [item] });
+    }
+    if (params.get('action') === 'search') {
+      if (params.get('q') === '오류') return route.fulfill({ status: 503, json: { error: '지금은 책 검색을 사용할 수 없어요.' } });
+      if (params.get('q') === '없음') return route.fulfill({ json: { books: [], nextPage: null } });
+      if (params.get('page') === '2') return route.fulfill({ json: {
+        books: [{ title: '다른 책', author: '다른 작가', publisher: '', cover: '', selection: 'second' }], nextPage: null,
+      } });
+      return route.fulfill({ json: {
+        books: [{ title: card.bookTitle, author: '생텍쥐페리', publisher: '테스트 출판사', cover: '', selection: 'first' }],
+        nextPage: 2,
+      } });
+    }
+    if (libraryError) {
+      return route.fulfill({ status: 503, json: { error: '서재를 연결하지 못했어요.' } });
+    }
+    return route.fulfill({ json: params.has('bookId')
+      ? localBooks.find(({ id }) => id === params.get('bookId')) : localBooks });
+  });
   await context.route('**/api/chat?**', (route) => {
     const params = new URL(route.request().url()).searchParams;
     assert.equal(params.get('classId'), classId);
@@ -78,7 +117,7 @@ async function fixture(browser, mode) {
   });
   return {
     context, page: await context.newPage(),
-    interpretationReads: () => interpretationReads, chatTurns: () => chatTurns,
+    interpretationReads: () => interpretationReads, chatTurns: () => chatTurns, librarySaves: () => librarySaves, recoverLibrary: () => { libraryError = false; },
   };
 }
 
@@ -166,6 +205,63 @@ test('shared chatbot cards and panels preserve chat state and keep interpretatio
       await teacher.context.close();
     }
     await allowed.context.close();
+  } finally {
+    await browser.close();
+  }
+});
+
+test('library handles lookup errors, book registration, preselected creation, and class book navigation', async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  try {
+    const { page, librarySaves, recoverLibrary } = await fixture(browser, 'library-error');
+    await page.goto(origin + '/library');
+    await page.getByRole('alert').getByText('서재를 연결하지 못했어요.').waitFor();
+    recoverLibrary();
+    await page.getByRole('button', { name: '다시 시도' }).click();
+    await page.getByText('아직 등록한 책이 없어요').waitFor();
+
+    await page.getByRole('button', { name: '책 등록하기' }).click();
+    let dialog = page.getByRole('dialog');
+    const query = dialog.getByRole('searchbox', { name: '검색어' });
+    await query.fill('오류');
+    await query.press('Enter');
+    await dialog.getByRole('alert').getByText('지금은 책 검색을 사용할 수 없어요.').waitFor();
+    await query.fill('없음');
+    await query.press('Enter');
+    await dialog.getByText('검색한 책을 찾지 못했어요.', { exact: false }).waitFor();
+    await dialog.getByRole('tab', { name: '직접 입력하기' }).click();
+    await dialog.getByRole('textbox', { name: '책 제목' }).fill('처음 읽은 책');
+    await dialog.getByRole('textbox', { name: '작가 이름 (선택)' }).fill('첫 작가');
+    await dialog.getByRole('button', { name: '이 책 선택' }).click();
+    await page.getByText('나의 서재에 책을 등록했어요.').waitFor();
+
+    await page.getByRole('button', { name: '책 등록하기' }).click();
+    dialog = page.getByRole('dialog');
+    await dialog.getByRole('searchbox', { name: '검색어' }).fill(card.bookTitle);
+    await dialog.getByRole('button', { name: '검색하기' }).click();
+    await dialog.getByText('테스트 출판사').waitFor();
+    await dialog.getByRole('button', { name: '더 보기' }).click();
+    await dialog.getByText('다른 작가').waitFor();
+    await dialog.getByRole('listitem').filter({ hasText: card.bookTitle }).getByRole('button', { name: '이 책 선택' }).click();
+    await page.getByText('등록한 책 2권').waitFor();
+    const bookLinks = page.getByRole('link').filter({ has: page.locator('.library-cover') });
+    assert.match(await bookLinks.first().textContent(), /어린 왕자/);
+    await page.getByRole('searchbox').fill('첫 작가');
+    assert.equal(await bookLinks.count(), 1);
+    await bookLinks.first().click();
+    await page.getByRole('heading', { name: '처음 읽은 책' }).waitFor();
+    await page.getByRole('link', { name: '이 책으로 챗봇 만들기' }).click();
+    assert.equal(await page.getByRole('textbox', { name: '책 제목' }).inputValue(), '처음 읽은 책');
+    assert.equal(librarySaves(), 2, 'starting creation does not register a book');
+
+    await page.goto(origin + classUrl);
+    await page.getByRole('tab', { name: '우리들의 서재' }).click();
+    await page.getByRole('link', { name: /어린 왕자.*공유한 친구 1명/ }).click();
+    await page.getByRole('heading', { name: '공유한 친구 1명' }).waitFor();
+    assert.equal(await page.getByText(original, { exact: true }).count(), 0);
+    await page.getByRole('link', { name: /여우.*대화하기/ }).click();
+    await page.waitForURL(`**${classUrl}/chatbots/fox`);
+    await page.getByRole('button', { name: '친구의 해석 확인하기' }).waitFor();
   } finally {
     await browser.close();
   }

@@ -1,3 +1,4 @@
+import { ClassBookPage } from './pages/ClassBookPage';
 import { SharedChatbotPage } from './pages/SharedChatbotPage';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './components/Auth/ProtectedRoute';
@@ -52,7 +53,7 @@ function App() {
               }
             />
             <Route
-              path="library"
+              path="library/:bookId?"
               element={
                 <ProtectedRoute>
                   <LibraryPage />
@@ -78,6 +79,8 @@ function App() {
 
             <Route path="classes/:classId?" element={<ProtectedRoute><ClassesPage /></ProtectedRoute>} />
 
+            <Route path="classes/:classId/books/:bookId" element={<ProtectedRoute><ClassBookPage /></ProtectedRoute>} />
+            <Route path="teacher/classes/:classId/books/:bookId" element={<TeacherRoute><ClassBookPage /></TeacherRoute>} />
             <Route path="classes/:classId/chatbots/:chatbotId"
               element={<ProtectedRoute><SharedChatbotPage /></ProtectedRoute>} />
             <Route path="teacher/classes/:classId/chatbots/:chatbotId"

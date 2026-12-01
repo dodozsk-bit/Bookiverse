@@ -18,7 +18,7 @@ function chatbotRef(db: Firestore, id: unknown) {
   return db.collection('chatbots').doc(id);
 }
 
-async function checkClass(db: Firestore, uid: string, id: unknown, role: string, transaction?: Transaction) {
+export async function checkClass(db: Firestore, uid: string, id: unknown, role: string, transaction?: Transaction) {
   if (typeof id !== 'string' || !CLASS_ID.test(id)) throw unavailableClass();
   const ref = db.collection('classes').doc(id);
   const membership = ref.collection('classMemberships').doc(uid);
@@ -33,7 +33,7 @@ async function checkClass(db: Firestore, uid: string, id: unknown, role: string,
   return ref.collection('classChatbotShares');
 }
 
-function matchesOriginal(share: DocumentSnapshot, original: DocumentSnapshot) {
+export function matchesOriginal(share: DocumentSnapshot, original: DocumentSnapshot) {
   const createdAt: unknown = original.get('createdAt');
   const sharedCreation: unknown = share.get('chatbotCreatedAt');
   return share.exists && original.exists && original.get('visibility') === 'private'

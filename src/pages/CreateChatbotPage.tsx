@@ -1,3 +1,6 @@
+import { BookPicker } from '../components/library/BookPicker';
+import { readPersonalBook } from '../services/libraryService';
+import type { BookChoice, PersonalBook } from '../types/library';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, MessageCircle } from 'lucide-react';
@@ -22,19 +25,38 @@ const STEP_ICONS = [BookOpen, Lightbulb, MessageCircle];
 interface ChatbotEditorProps {
   uid: string;
   chatbotId?: string;
+  bookId?: string;
 }
 
 export function CreateChatbotPage() {
   const { firebaseUser } = useAuth();
   const [params] = useSearchParams();
   const chatbotId = params.get('edit') ?? undefined;
+  const bookId = chatbotId ? undefined : params.get('book') ?? undefined;
   if (!firebaseUser) return null;
-  return <ChatbotEditor key={JSON.stringify([firebaseUser.uid, chatbotId])} uid={firebaseUser.uid} chatbotId={chatbotId} />;
+  return <ChatbotEditor key={JSON.stringify([firebaseUser.uid, chatbotId, bookId])} uid={firebaseUser.uid} chatbotId={chatbotId} bookId={bookId} />;
 }
 
-function ChatbotEditor({ uid, chatbotId }: ChatbotEditorProps) {
+function ChatbotEditor({ uid, chatbotId, bookId }: ChatbotEditorProps) {
+  if (bookId) return <FromLibrary uid={uid} bookId={bookId} />;
   if (chatbotId === undefined) return <ChatbotForm uid={uid} initialDraft={EMPTY_CHARACTER_DRAFT} />;
   return <EditChatbot uid={uid} chatbotId={chatbotId} />;
+}
+
+function FromLibrary({ uid, bookId }: { uid: string; bookId: string }) {
+  const [value, setValue] = useState<PersonalBook | 'error' | null>(null);
+  useEffect(() => {
+    let active = true;
+    void readPersonalBook(uid, bookId).then(
+      (book) => { if (active) setValue(book); },
+      () => { if (active) setValue('error'); },
+    );
+    return () => { active = false; };
+  }, [uid, bookId]);
+  if (value === 'error') return <p role="alert">책을 불러오지 못했어요. <Link to="/library">나의 서재</Link></p>;
+  if (!value) return <p role="status">선택한 책을 불러오고 있어요…</p>;
+  return <ChatbotForm uid={uid} initialDraft={{ ...EMPTY_CHARACTER_DRAFT, bookTitle: value.title }}
+    initialBook={{ kind: 'existing', id: value.id }} />;
 }
 
 function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
@@ -74,12 +96,17 @@ function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
   );
 }
 
-function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { initialDraft: CharacterChatbotDraft }) {
+function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEditorProps & {
+  initialDraft: CharacterChatbotDraft;
+  initialBook?: BookChoice;
+}) {
   const navigate = useNavigate();
   const saveInFlight = useRef(false);
   const active = useRef(true);
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState('');
+  const [book, setBook] = useState<BookChoice | undefined>(initialBook);
+  const [picking, setPicking] = useState(false);
   const [step, setStep] = useState<DraftStep>(0);
   const [draft, setDraft] = useState<CharacterChatbotDraft>(initialDraft);
   const [errors, setErrors] = useState<DraftErrors>({});
@@ -117,12 +144,13 @@ function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { in
   function goToStep(target: DraftStep, focus: CharacterDraftField | 'heading' = 'heading') {
     if (saveInFlight.current) return;
     nextFocus.current = focus;
-    setSaveFailed(false);
+    setSaveFailed('');
     setErrors({});
     setStep(target);
   }
 
   function updateField(name: CharacterDraftField, value: string) {
+    if (name === 'bookTitle') setBook(undefined);
     setDraft((previous) => ({ ...previous, [name]: value }));
     if (errors[name] && value.trim()) {
       setErrors((previous) => ({ ...previous, [name]: undefined }));
@@ -150,13 +178,13 @@ function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { in
     if (saveInFlight.current) return;
     saveInFlight.current = true;
     setSaving(true);
-    setSaveFailed(false);
+    setSaveFailed('');
     try {
-      await saveOwnChatbot(uid, draft, chatbotId);
+      await saveOwnChatbot(uid, draft, chatbotId, book);
       if (active.current) navigate('/chat', { replace: true, state: { chatbotSaved: true } });
-    } catch {
+    } catch (error) {
       if (active.current) {
-        setSaveFailed(true);
+        setSaveFailed(error instanceof Error ? error.message : '작성한 내용을 저장하지 못했어요.');
         setSaving(false);
       }
     } finally {
@@ -216,6 +244,12 @@ function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { in
         ) : (
           <form onSubmit={handleNext} noValidate>
             <div className="draft-fields">
+              {step === 0 && <div>
+                <button type="button" className="btn btn-soft-sage" onClick={() => setPicking(true)}>
+                  <BookOpen size={16} aria-hidden="true" /> 책 검색 또는 나의 서재에서 선택
+                </button>
+                {book && <p role="status">선택한 책 · {draft.bookTitle}</p>}
+              </div>}
               {DRAFT_STEPS[step].fields.map((field) => (
                 <CharacterDraftInput
                   key={field.name}
@@ -242,6 +276,12 @@ function ChatbotForm({ uid, chatbotId, initialDraft }: ChatbotEditorProps & { in
           </form>
         )}
       </section>
+      {picking && <BookPicker uid={uid} existing onClose={() => setPicking(false)}
+        onPick={(choice, info) => {
+          updateField('bookTitle', info.title);
+          setBook(choice);
+          setPicking(false);
+        }} />}
     </div>
   );
 }

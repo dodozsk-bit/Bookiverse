@@ -13,7 +13,7 @@ export interface CharacterChatbotDraft {
 export type CharacterDraftField = keyof CharacterChatbotDraft;
 
 export const CHARACTER_DRAFT_LIMITS = {
-  bookTitle: 80,
+  bookTitle: 200,
   characterName: 40,
   selectionReason: 300,
   personality: 300,
