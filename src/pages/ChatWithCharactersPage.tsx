@@ -94,6 +94,12 @@ function ChatbotGallery({ uid, student }: { uid: string; student: boolean }) {
         {deleted ? '챗봇을 삭제했어요.' : '챗봇을 저장했어요!'}
       </p>}
 
+      {student && (
+        <p className="chat-gallery-status">
+          내가 만든 챗봇과 챗봇과 나눈 대화는 학급에 공유하지 않아도 내가 속한 학급의 선생님이 함께 살펴볼 수 있어요.
+        </p>
+      )}
+
       <div className="chat-gallery-controls">
         <TabBar tabs={CHAT_TABS} activeTab={activeTab} onChange={setActiveTab} ariaLabel="챗봇 목록 분류" />
         {activeTab === 'mine' && (

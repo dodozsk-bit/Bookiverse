@@ -18,9 +18,11 @@ export function SavedChatbotChatPage() {
 }
 
 function SavedChatSession({ uid, chatbotId }: { uid: string; chatbotId: string }) {
+  const { userProfile } = useAuth();
   const [draft, setDraft] = useState<CharacterChatbotDraft | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const isTeacher = userProfile?.role === 'teacher';
 
   useEffect(() => {
     let active = true;
@@ -42,8 +44,12 @@ function SavedChatSession({ uid, chatbotId }: { uid: string; chatbotId: string }
       {draft ? (
         <div className="draft-review">
           <CharacterInterpretation draft={draft} />
-          <p className="draft-leave-note">페이지를 나가거나 새로고침하면 대화가 사라져요.</p>
-          <CharacterTrialChat draft={draft} chatbotId={chatbotId} />
+          <p className="draft-leave-note">
+            {isTeacher
+              ? '교사 계정 테스트 대화는 학생 활동 통계에 기록되지 않아요.'
+              : '대화 내용은 나의 대화 기록에 저장되며, 내가 속한 학급의 선생님도 확인할 수 있어요.'}
+          </p>
+          <CharacterTrialChat draft={draft} chatbotId={chatbotId} teacherPreview={isTeacher} />
         </div>
       ) : failed ? (
         <EmptyState

@@ -4,7 +4,7 @@ import { RECORD_FIELDS, RECORD_TEXT_LIMIT, type RecordAnswers, type RecordKind }
 import { checkClass, readSharedOriginal } from './classChatbots.ts';
 import { CLASS_ID, ClassError, getRole, unavailableClass } from './classes.ts';
 import { prepareBook, prepareReflectionBook } from './library.ts';
-import { newestFirst, ownRecordView, records, recordShares, recordView } from './recordDocuments.ts';
+import { isRecordVisibleToClass, newestFirst, ownRecordView, records, recordShares, recordView } from './recordDocuments.ts';
 
 const invalid = () => new ClassError(400, '기록 내용을 다시 확인해 주세요.');
 const missing = () => new ClassError(404, '볼 수 있는 기록을 찾지 못했어요.');
@@ -156,7 +156,8 @@ export async function listStudentRecords(db: Firestore, uid: string, classId: un
     const [member, profile] = await tx.getAll(classRef.collection('classMemberships').doc(studentUid), profileRef);
     if (member.get('studentUid') !== studentUid || profile.get('role') !== 'student') throw missing();
     const snapshot = await tx.get(records(db, studentUid));
-    const bookIds = [...new Set(snapshot.docs.map((doc) => doc.get('bookId') as string))];
+    const visible = snapshot.docs.filter((doc) => isRecordVisibleToClass(doc, classRef.id));
+    const bookIds = [...new Set(visible.map((doc) => doc.get('bookId') as string))];
     const titles = new Map<string, string>();
     for (let offset = 0; offset < bookIds.length; offset += 100) {
       const refs = bookIds.slice(offset, offset + 100).map((id) => profileRef.collection('libraryBooks').doc(id));
@@ -166,7 +167,7 @@ export async function listStudentRecords(db: Firestore, uid: string, classId: un
     }
     return {
       nickname: profile.get('nickname') as string,
-      records: newestFirst(snapshot.docs.map((doc) => ({
+      records: newestFirst(visible.map((doc) => ({
         ...recordView(doc), bookId: doc.get('bookId') as string, bookTitle: titles.get(doc.get('bookId')) ?? '',
       }))),
     };

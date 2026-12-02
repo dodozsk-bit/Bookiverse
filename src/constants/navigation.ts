@@ -76,7 +76,7 @@ export const TEACHER_NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'teacher-classes',
-    label: '나의 학급',
+    label: '학급 관리',
     mobileLabel: '학급',
     path: '/teacher/classes',
     icon: School,

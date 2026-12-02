@@ -38,7 +38,11 @@ export interface TrialChatRequest {
   question: string;
 }
 
-export type SavedChatRequest = Omit<TrialChatRequest, 'draft'> & { chatbotId: string };
+export type SavedChatRequest = Omit<TrialChatRequest, 'draft'> & {
+  chatbotId: string;
+  sessionId?: string;
+  turnId?: string;
+};
 export type ChatRequest = TrialChatRequest | SavedChatRequest;
 
 export type SavedCharacterChatbot = CharacterChatbotDraft & {

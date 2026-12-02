@@ -1,3 +1,4 @@
+import type { ChatSessionDetail, ChatSessionSummary } from '../src/types/teacher.ts';
 import type { OwnReadingRecord, ReadingRecord } from '../src/types/records.ts';
 import libraryApi from '../api/library.ts';
 import { reserveBookCovers, reserveBookSearch, searchBooks } from '../server/bookSearch.ts';
@@ -13,6 +14,7 @@ import chatApi from '../api/chat.ts';
 import { createTrialChatHandler } from '../server/trialChat.ts';
 import { trialChatServices } from '../server/trialChatServices.ts';
 import classesApi from '../api/classes.ts';
+import teacherApi from '../api/teacher.ts';
 import { firebaseApp } from '../server/firebaseAdmin.ts';
 
 interface ClassSummary {
@@ -114,6 +116,27 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
   assert.deepEqual(roster.students, ['student']);
   assert.equal((await db.collection('classes').doc(first.id).collection('classMemberships').get()).size, 1);
 
+  await context.test('teacher API requires an authenticated class owner and current student membership', async () => {
+    const detailUrl = new URL('http://localhost/api/teacher');
+    detailUrl.search = new URLSearchParams({ action: 'studentDetail', classId: first.id, studentUid: student.uid }).toString();
+    const detail = (token?: string) => teacherApi.fetch(new Request(detailUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    }));
+    assert.equal((await detail()).status, 401);
+    assert.equal((await detail(student.token)).status, 403);
+    assert.equal((await detail(otherTeacher.token)).status, 404);
+    assert.equal((await detail(teacher.token)).status, 200);
+    detailUrl.searchParams.set('studentUid', otherStudent.uid);
+    assert.equal((await detail(teacher.token)).status, 404);
+
+    const unshare = (token: string) => teacherApi.fetch(new Request('http://localhost/api/teacher', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ action: 'unshareChatbot', classId: first.id, chatbotId: 'unknown' }),
+    }));
+    assert.equal((await unshare(student.token)).status, 404);
+    assert.equal((await unshare(otherTeacher.token)).status, 404);
+  });
+
   const app = initializeApp({ projectId, apiKey: 'demo' }, 'class-rules-test');
   const auth = getAuth(app);
   connectAuthEmulator(auth, `http://${authHost}`);
@@ -200,8 +223,6 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     await signInWithEmailAndPassword(auth, student.email, password);
     assert.equal((await getDocFromServer(original)).get('visibility'), 'private');
 
-    process.env.TRIAL_CHAT_TEST_UIDS = [teacher.uid, otherTeacher.uid, otherStudent.uid].join(',');
-    context.after(() => { delete process.env.TRIAL_CHAT_TEST_UIDS; });
     let generated = 0;
     let expectedPersonality = draft.personality;
     const chat = createTrialChatHandler({
@@ -221,11 +242,47 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
         body: post ? JSON.stringify({ chatbotId: id, history: [], question: '무슨 생각을 했니?' }) : undefined,
       });
     }
-    assert.equal((await chatApi.fetch(chatRequest(otherStudent.token, first.id))).status, 403);
-    assert.equal((await chatApi.fetch(chatRequest(otherStudent.token, first.id, true))).status, 403);
+    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id))).status, 404);
+    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id, true))).status, 404);
+    assert.deepEqual(await (await chatApi.fetch(chatRequest(otherStudent.token, first.id))).json(), { allowed: true });
     assert.equal((await chatApi.fetch(chatRequest(otherTeacher.token, first.id, true))).status, 404);
     assert.deepEqual(await (await chatApi.fetch(chatRequest(teacher.token, first.id))).json(), { allowed: true });
     assert.deepEqual(await (await chat(chatRequest(teacher.token, first.id, true))).json(), { reply: '반가워요.' });
+
+    function sendTurn(token: string, params: URLSearchParams, data: object) {
+      return chat(new Request(`http://localhost/api/chat?${params}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ history: [], question: '무슨 생각을 했니?', ...data }),
+      }));
+    }
+    assert.equal((await sendTurn(outsider.token, new URLSearchParams(), { draft })).status, 200);
+    assert.equal((await sendTurn(student.token, new URLSearchParams({ chatbotId: id }), {
+      chatbotId: id, sessionId: 'own-session', turnId: 'first-turn',
+    })).status, 200);
+    assert.equal((await sendTurn(teacher.token, new URLSearchParams({
+      classId: first.id, chatbotId: id, mode: 'teacherPreview',
+    }), {
+      chatbotId: id, sessionId: 'preview-session', turnId: 'first-turn',
+    })).status, 200);
+    const sharedParams = new URLSearchParams({ classId: first.id, chatbotId: id });
+    assert.equal((await sendTurn(otherStudent.token, sharedParams, {
+      chatbotId: id, sessionId: 'friend-session', turnId: 'first-turn',
+    })).status, 200);
+    const history = (token: string, params: URLSearchParams) => chatApi.fetch(new Request(
+      `http://localhost/api/chat?${params}`, { headers: { Authorization: `Bearer ${token}` } },
+    ));
+    sharedParams.set('action', 'sessions');
+    const ownList = await (await history(student.token, new URLSearchParams({ action: 'sessions', chatbotId: id }))).json() as ChatSessionSummary[];
+    assert.deepEqual(ownList.map(({ id, classId }) => [id, classId]), [['own-session', null]]);
+    assert.deepEqual(await (await history(teacher.token, sharedParams)).json(), []);
+    const list = await (await history(otherStudent.token, sharedParams)).json() as ChatSessionSummary[];
+    assert.equal(list[0].participantUid, otherStudent.uid);
+    assert.equal(list[0].chatbotOwnerUid, student.uid);
+    const sessionParams = new URLSearchParams({ action: 'session', sessionId: 'friend-session' });
+    assert.equal((await history(student.token, sessionParams)).status, 404);
+    const savedConversation = await (await history(otherStudent.token, sessionParams)).json() as ChatSessionDetail;
+    assert.deepEqual(savedConversation.messages.map(({ content }) => content), ['무슨 생각을 했니?', '반가워요.']);
 
     expectedPersonality = '친해지기까지 시간이 필요해요.';
     await updateDoc(original, { personality: expectedPersonality, updatedAt: serverTimestamp() });
@@ -249,7 +306,7 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     assert.equal((await chatApi.fetch(chatRequest(teacher.token, second.id, true))).status, 404);
     await save();
     assert.equal((await read(teacher.token, second.id, 'card')).status, 404, 'stale shares do not revive');
-    assert.equal(generated, 2);
+    assert.equal(generated, 6);
   });
   await context.test('personal and class libraries validate ownership, identity, and live sharing', async () => {
     const key = 'mock-provider-library-key';
@@ -334,6 +391,12 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     assert.equal(automatic.status, 200, JSON.stringify(await automatic.clone().json()));
     const saved = await automatic.json() as { id: string; bookId: string };
     assert.equal((await getBook(student.token, saved.bookId)).status, 200);
+    const linkedBot = doc(client, 'chatbots', saved.id);
+    await updateDoc(linkedBot, { personality: '새로운 성격', updatedAt: serverTimestamp() });
+    assert.equal((await getDocFromServer(linkedBot)).data()?.libraryBookId, saved.bookId);
+    await assert.rejects(updateDoc(linkedBot, {
+      libraryBookId: editionId, updatedAt: serverTimestamp(),
+    }), { code: 'permission-denied' });
     assert.equal((await post(student.token, 'delete', { bookId: saved.bookId })).status, 409);
     const link = await post(student.token, 'saveChatbot', { draft: { ...draft, characterName: '왕자' }, book: { kind: 'existing', id: editionId } });
     const firstBot = await link.json() as { id: string; bookId: string };

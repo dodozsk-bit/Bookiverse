@@ -1,7 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
-import type { CharacterChatbotDraft } from './chatbot';
+import type { CharacterChatbotDraft } from './chatbot.ts';
 
-export type { CharacterChatbotDraft } from './chatbot';
+export type { CharacterChatbotDraft } from './chatbot.ts';
 
 export type ActivityTone = 'sage' | 'lavender' | 'beige' | 'blue';
 

@@ -14,8 +14,12 @@ import { LoginPage } from './pages/LoginPage';
 import { SavedChatbotChatPage } from './pages/SavedChatbotChatPage';
 import { MyPage } from './pages/MyPage';
 import { NicknameSetupPage } from './pages/NicknameSetupPage';
+import { TeacherChatbotDetailPage } from './pages/teacher/TeacherChatbotDetailPage';
+import { TeacherChatbotsPage } from './pages/teacher/TeacherChatbotsPage';
 import { TeacherDashboardPage } from './pages/teacher/TeacherDashboardPage';
-import { TeacherManagementPage } from './pages/teacher/TeacherManagementPage';
+import { TeacherRecordsPage } from './pages/teacher/TeacherRecordsPage';
+import { TeacherStudentDetailPage } from './pages/teacher/TeacherStudentDetailPage';
+import { TeacherStudentsPage } from './pages/teacher/TeacherStudentsPage';
 
 const router = createBrowserRouter(createRoutesFromElements(
   <>
@@ -92,10 +96,18 @@ const router = createBrowserRouter(createRoutesFromElements(
         }
       />
       <Route
+        path="teacher/classes/:classId/students/:studentUid"
+        element={
+          <TeacherRoute>
+            <TeacherStudentDetailPage />
+          </TeacherRoute>
+        }
+      />
+      <Route
         path="teacher/students"
         element={
           <TeacherRoute>
-            <TeacherManagementPage sectionKey="students" />
+            <TeacherStudentsPage />
           </TeacherRoute>
         }
       />
@@ -103,7 +115,15 @@ const router = createBrowserRouter(createRoutesFromElements(
         path="teacher/chatbots"
         element={
           <TeacherRoute>
-            <TeacherManagementPage sectionKey="chatbots" />
+            <TeacherChatbotsPage />
+          </TeacherRoute>
+        }
+      />
+      <Route
+        path="teacher/chatbots/:classId/:chatbotId"
+        element={
+          <TeacherRoute>
+            <TeacherChatbotDetailPage />
           </TeacherRoute>
         }
       />
@@ -111,7 +131,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         path="teacher/records"
         element={
           <TeacherRoute>
-            <TeacherManagementPage sectionKey="records" />
+            <TeacherRecordsPage />
           </TeacherRoute>
         }
       />

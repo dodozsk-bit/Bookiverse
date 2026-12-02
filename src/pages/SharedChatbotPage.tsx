@@ -200,8 +200,8 @@ function SharedChatbotSession({ uid, classId, chatbotId, back, teacher }: {
                 onClick={() => setShowInterpretation(true)}>
                 <BookOpen size={16} aria-hidden="true" /> 친구의 해석 확인하기
               </button>} />
-            <p>등장인물에게 궁금한 점을 질문해 보세요. 친구는 이 인물을 어떻게 생각했을까요?</p>
-            <CharacterTrialChat shared={{ ...card, classId, chatbotId }} />
+            <p>{teacher ? '교사 체험 모드입니다. 이 대화는 학생 기록이나 학급 통계에 저장되지 않아요.' : '등장인물에게 궁금한 점을 질문해 보세요. 친구는 이 인물을 어떻게 생각했을까요?'}</p>
+            <CharacterTrialChat shared={{ ...card, classId, chatbotId }} teacherPreview={teacher} />
           </div>
         </div>
       )}

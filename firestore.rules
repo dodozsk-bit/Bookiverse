@@ -50,6 +50,28 @@ service cloud.firestore {
         && request.resource.data.lastLoginAt == request.time;
 
       allow update: if isOwner(userId) && isValidProfileUpdate(userId);
+
+      // 개인 서재 도서, 독서 기록, 대화 세션은 인증된 서버 API(/api/library, /api/chat, /api/teacher)를
+      // 통해서만 조회·저장되며, 클라이언트 직접 접근을 차단합니다.
+      match /libraryBooks/{bookId} {
+        allow read, write: if false;
+      }
+
+      match /libraryBookKeys/{keyId} {
+        allow read, write: if false;
+      }
+
+      match /libraryRecords/{recordId} {
+        allow read, write: if false;
+      }
+
+      match /chatSessions/{sessionId} {
+        allow read, write: if false;
+
+        match /messages/{messageId} {
+          allow read, write: if false;
+        }
+      }
     }
 
     function validChatbotText(value, limit) {
@@ -66,7 +88,8 @@ service cloud.firestore {
         'speechStyle', 'situation', 'actionsAndThoughts', 'textualEvidence'
       ];
       return data.keys().hasAll(fields)
-        && data.keys().hasOnly(fields)
+        && data.keys().hasOnly(fields.concat(['libraryBookId']))
+        && (!('libraryBookId' in data) || data.libraryBookId is string)
         && data.ownerId is string
         && data.visibility == 'private'
         && data.createdAt is timestamp
@@ -84,19 +107,26 @@ service cloud.firestore {
     match /chatbots/{chatbotId} {
       allow get, list, delete: if isOwner(resource.data.ownerId);
 
+      // The library API manages book links. Direct edits may preserve existing links.
       allow create: if isOwner(request.resource.data.ownerId)
+        && !('libraryBookId' in request.resource.data)
         && validChatbot(request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isOwner(resource.data.ownerId)
         && validChatbot(request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['libraryBookId'])
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
     }
 
     match /_trialChatLimits/{limitId} {
+      allow read, write: if false;
+    }
+
+    match /_libraryRecordLimits/{uid} {
       allow read, write: if false;
     }
 

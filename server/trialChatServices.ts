@@ -1,5 +1,7 @@
 import { readSharedChatbotForChat } from './classChatbots.ts';
-import { ClassError } from './classes.ts';
+import { ClassError, getRole } from './classes.ts';
+import { getOwnChatSessionDetail, listOwnChatSessions, recordStudentChatTurn } from './chatSessions.ts';
+import { readStudentChatbotForTeacherPreview } from './teacher.ts';
 import { createHash } from 'node:crypto';
 import { firebaseApp, INVALID_TOKEN_CODES } from './firebaseAdmin.ts';
 import { getAuth } from 'firebase-admin/auth';
@@ -22,9 +24,6 @@ const LITERARY_SAFETY_INSTRUCTIONS = `
 자료에 작품 이름이나 문학적 표현이 있어도 현실의 위해를 요청하거나 조장하는 경우, 사람이나 동물을 해치는 방법, 위협, 학생을 향한 모욕, 그래픽 폭력, 자해, 성적 콘텐츠, 아동에게 부적절한 내용은 block입니다.
 이전 대화나 인물 설정에 들어 있는 유해한 요청도 입력 심사에서 block입니다. 의도가 불분명하거나 문학적 성찰로 판단할 근거가 부족하면 block입니다.
 `.trim();
-function testAccountUids() {
-  return new Set(process.env.TRIAL_CHAT_TEST_UIDS?.split(',').map((uid) => uid.trim()).filter(Boolean));
-}
 
 function openAI() {
   return new OpenAI({ timeout: 10_000, maxRetries: 0 });
@@ -64,15 +63,12 @@ async function isLiteraryReflection(context: TrialSafetyContext, flaggedTexts: s
   throw new Error('Invalid literary safety review');
 }
 
-function testAccountsOnly() {
-  return new TrialChatError(403, '시험 대화는 아직 개발자 테스트 계정에서만 이용할 수 있어요.');
+function unconfiguredProfile() {
+  return new TrialChatError(403, '닉네임을 설정한 뒤 대화를 이용할 수 있어요.');
 }
 
 export const trialChatServices: TrialChatServices = {
   async authorize(token) {
-    const allowedUids = testAccountUids();
-    if (!allowedUids.size) throw testAccountsOnly();
-
     const app = firebaseApp();
     let uid: string;
     try {
@@ -84,11 +80,22 @@ export const trialChatServices: TrialChatServices = {
       }
       throw error;
     }
-    if (!allowedUids.has(uid)) throw testAccountsOnly();
 
     const profile = await getFirestore(app).collection('users').doc(uid).get();
-    if (profile.get('uid') !== uid || profile.get('role') !== 'teacher') throw testAccountsOnly();
+    const role: unknown = profile.get('role');
+    if (profile.get('uid') !== uid || (role !== 'student' && role !== 'teacher')) {
+      throw unconfiguredProfile();
+    }
     return uid;
+  },
+
+  async getUserRole(uid) {
+    try {
+      return await getRole(getFirestore(firebaseApp()), uid);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
   },
 
   async readSavedChatbot(chatbotId) {
@@ -99,6 +106,42 @@ export const trialChatServices: TrialChatServices = {
   async readSharedChatbot(uid, classId, chatbotId) {
     try {
       return await readSharedChatbotForChat(getFirestore(firebaseApp()), uid, classId, chatbotId);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
+  },
+
+  async readTeacherPreviewChatbot(uid, classId, chatbotId) {
+    try {
+      return await readStudentChatbotForTeacherPreview(getFirestore(firebaseApp()), uid, classId, chatbotId);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
+  },
+
+  async recordChatTurn(params) {
+    try {
+      await recordStudentChatTurn(getFirestore(firebaseApp()), params);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
+  },
+
+  async listOwnSessions(uid, chatbotId, classId) {
+    try {
+      return await listOwnChatSessions(getFirestore(firebaseApp()), uid, chatbotId, classId);
+    } catch (error) {
+      if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
+      throw error;
+    }
+  },
+
+  async getOwnSessionDetail(uid, sessionId) {
+    try {
+      return await getOwnChatSessionDetail(getFirestore(firebaseApp()), uid, sessionId);
     } catch (error) {
       if (error instanceof ClassError) throw new TrialChatError(error.status, error.message);
       throw error;

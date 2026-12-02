@@ -8,6 +8,7 @@ import {
   type TrialChatRequest,
   type TrialTurn,
 } from '../src/types/chatbot.ts';
+import type { RecordChatTurnParams } from './chatSessions.ts';
 
 const MAX_BODY_BYTES = 48 * 1024;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -43,8 +44,13 @@ export class TrialChatError extends Error {
 
 export interface TrialChatServices {
   authorize: (token: string) => Promise<string>;
+  getUserRole?: (uid: string) => Promise<'student' | 'teacher'>;
   readSavedChatbot: (chatbotId: string) => Promise<Record<string, unknown> | null>;
   readSharedChatbot?: (uid: string, classId: string, chatbotId: string) => Promise<Record<string, unknown>>;
+  readTeacherPreviewChatbot?: (uid: string, classId: string, chatbotId: string) => Promise<Record<string, unknown>>;
+  recordChatTurn?: (params: RecordChatTurnParams) => Promise<void>;
+  listOwnSessions?: (uid: string, chatbotId: string | null, classId: string | null) => Promise<unknown>;
+  getOwnSessionDetail?: (uid: string, sessionId: string) => Promise<unknown>;
   reserveTurn: (uid: string) => Promise<void>;
   isFlagged: (texts: string[], context?: TrialSafetyContext) => Promise<boolean>;
   respond: (payload: TrialChatRequest) => Promise<string>;
@@ -96,7 +102,6 @@ function validChatbotId(value: unknown): string {
 
 function parseChatRequest(raw: unknown): ChatRequest {
   const input = record(raw);
-  if (Object.keys(input).length !== 3) throw invalidInput();
 
   if (!Array.isArray(input.history) || input.history.length > TRIAL_HISTORY_TURNS) throw invalidInput();
   const history: TrialTurn[] = input.history.map((item: unknown) => {
@@ -107,20 +112,34 @@ function parseChatRequest(raw: unknown): ChatRequest {
   const question = textField(input.question, TRIAL_QUESTION_LIMIT);
   if ('chatbotId' in input) {
     if ('draft' in input) throw invalidInput();
-    return { chatbotId: validChatbotId(input.chatbotId), history, question };
+    const allowedKeys = new Set(['chatbotId', 'history', 'question', 'sessionId', 'turnId']);
+    if (!Object.keys(input).every((key) => allowedKeys.has(key))) throw invalidInput();
+    const sessionId = 'sessionId' in input && input.sessionId !== undefined ? validChatbotId(input.sessionId) : undefined;
+    const turnId = 'turnId' in input && input.turnId !== undefined ? validChatbotId(input.turnId) : undefined;
+    return {
+      chatbotId: validChatbotId(input.chatbotId),
+      history,
+      question,
+      ...(sessionId ? { sessionId } : {}),
+      ...(turnId ? { turnId } : {}),
+    };
   }
 
+  if (Object.keys(input).length !== 3) throw invalidInput();
   const source = record(input.draft);
   if (Object.keys(source).length !== Object.keys(CHARACTER_DRAFT_LIMITS).length) throw invalidInput();
   return { draft: parseCharacterDraft(source), history, question };
 }
 
-async function readOwnedDraft(services: TrialChatServices, uid: string, chatbotId: string) {
+async function readOwnedChatbotDoc(services: TrialChatServices, uid: string, chatbotId: string) {
   const saved = await services.readSavedChatbot(chatbotId);
   if (!saved || saved.ownerId !== uid || saved.visibility !== 'private') {
     throw new TrialChatError(404, '챗봇을 찾을 수 없거나 열 수 없어요. 내 챗봇 목록을 확인해 주세요.');
   }
-  return parseCharacterDraft(saved);
+  return {
+    draft: parseCharacterDraft(saved),
+    ownerUid: typeof saved.ownerId === 'string' ? saved.ownerId : uid,
+  };
 }
 
 async function readRequest(request: Request) {
@@ -161,7 +180,7 @@ function containsContactInfo(text: string) {
   return email.test(text) || phone.test(text) || residentNumber.test(text);
 }
 
-function json(data: object, status = 200, headers?: Record<string, string>) {
+function json(data: unknown, status = 200, headers?: Record<string, string>) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 }
 
@@ -176,33 +195,65 @@ export function createTrialChatHandler(services: TrialChatServices) {
       if (!token) throw new TrialChatError(401, '로그인한 뒤 다시 시도해 주세요.');
       const uid = await services.authorize(token);
       const params = new URL(request.url).searchParams;
+
+      if (request.method === 'GET') {
+        const action = params.get('action');
+        if (action === 'sessions' && services.listOwnSessions) {
+          return json(await services.listOwnSessions(uid, params.get('chatbotId'), params.get('classId')));
+        }
+        if (action === 'session' && services.getOwnSessionDetail) {
+          return json(await services.getOwnSessionDetail(uid, params.get('sessionId') ?? ''));
+        }
+      }
+
       const classIds = params.getAll('classId');
       const ids = params.getAll('chatbotId');
       const classId = classIds[0];
-      if (classIds.length > 1 || ids.length > 1) throw invalidInput();
+      const isTeacherPreview = params.get('mode') === 'teacherPreview';
+      if (classIds.length > 1 || ids.length > 1 || (isTeacherPreview && !classId)) throw invalidInput();
       const sharedId = classId !== undefined ? validChatbotId(ids[0]) : undefined;
+
       const readSharedDraft = async (chatbotId: string) => {
+        if (isTeacherPreview) {
+          if (!services.readTeacherPreviewChatbot) throw invalidInput();
+          const saved = await services.readTeacherPreviewChatbot(uid, classId, chatbotId);
+          return {
+            draft: parseCharacterDraft(saved),
+            ownerUid: typeof saved.ownerId === 'string' ? saved.ownerId : '',
+          };
+        }
         if (!services.readSharedChatbot) throw invalidInput();
-        return parseCharacterDraft(await services.readSharedChatbot(uid, classId, chatbotId));
+        const saved = await services.readSharedChatbot(uid, classId, chatbotId);
+        return {
+          draft: parseCharacterDraft(saved),
+          ownerUid: typeof saved.ownerId === 'string' ? saved.ownerId : '',
+        };
       };
 
       if (request.method === 'GET') {
         if (sharedId !== undefined) await readSharedDraft(sharedId);
-        else if (ids.length === 1) await readOwnedDraft(services, uid, validChatbotId(ids[0]));
+        else if (ids.length === 1) await readOwnedChatbotDoc(services, uid, validChatbotId(ids[0]));
         return json({ allowed: true });
       }
 
       const input = await readRequest(request);
       if (sharedId !== undefined && (!('chatbotId' in input) || input.chatbotId !== sharedId)) throw invalidInput();
-      const payload: TrialChatRequest = 'chatbotId' in input
-        ? {
-          draft: sharedId === undefined
-            ? await readOwnedDraft(services, uid, input.chatbotId)
-            : await readSharedDraft(sharedId),
+      let chatbotOwnerUid = uid;
+      let payload: TrialChatRequest;
+      if ('chatbotId' in input) {
+        const resolved = sharedId === undefined
+          ? await readOwnedChatbotDoc(services, uid, input.chatbotId)
+          : await readSharedDraft(sharedId);
+        chatbotOwnerUid = resolved.ownerUid;
+        payload = {
+          draft: resolved.draft,
           history: input.history,
           question: input.question,
-        }
-        : input;
+        };
+      } else {
+        payload = input;
+      }
+
       const texts = [
         ...Object.values(payload.draft),
         ...payload.history.flatMap(({ question, reply }) => [question, reply]),
@@ -224,6 +275,32 @@ export function createTrialChatHandler(services: TrialChatServices) {
       if (containsContactInfo(reply) || await services.isFlagged([reply], { payload, reply })) {
         throw new TrialChatError(422, '이 답변은 보여 주기 어려워요. 책 속 인물에 관한 다른 질문을 해 주세요.');
       }
+
+      // 교사 체험 대화나 교사 계정의 테스트 대화는 학생 활동 기록/통계에 저장하지 않습니다.
+      if (
+        !isTeacherPreview &&
+        'chatbotId' in input &&
+        input.sessionId &&
+        input.turnId &&
+        services.recordChatTurn
+      ) {
+        const callerRole = services.getUserRole ? await services.getUserRole(uid) : 'student';
+        if (callerRole === 'student') {
+          await services.recordChatTurn({
+            participantUid: uid,
+            sessionId: input.sessionId,
+            turnId: input.turnId,
+            chatbotId: input.chatbotId,
+            chatbotOwnerUid,
+            classId: classId ?? null,
+            bookTitle: payload.draft.bookTitle,
+            characterName: payload.draft.characterName,
+            question: payload.question,
+            reply,
+          });
+        }
+      }
+
       return json({ reply });
     } catch (error) {
       if (error instanceof TrialChatError) {

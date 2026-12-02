@@ -1,5 +1,13 @@
 import { getFirestore } from 'firebase-admin/firestore';
-import { ClassError, createClass, getClassDetails, joinClass, listClasses } from '../server/classes.ts';
+import {
+  ClassError,
+  createClass,
+  getClassDetails,
+  joinClass,
+  listClasses,
+  removeStudentFromClass,
+  renameClass,
+} from '../server/classes.ts';
 import { getSharedChatbot, getSharingStatus, listClassChatbots, removeClassChatbot, updateChatbotSharing } from '../server/classChatbots.ts';
 import { firebaseApp, verifiedUid } from '../server/firebaseAdmin.ts';
 
@@ -39,6 +47,13 @@ export default {
           return json({ ok: true });
         }
         if (body.action === 'create' && 'name' in body) return json(await createClass(db, uid, body.name), 201);
+        if (body.action === 'rename' && 'id' in body && 'name' in body) {
+          return json(await renameClass(db, uid, body.id, body.name));
+        }
+        if (body.action === 'removeStudent' && 'id' in body && 'studentUid' in body) {
+          await removeStudentFromClass(db, uid, body.id, body.studentUid);
+          return json({ ok: true });
+        }
         if (body.action === 'join' && 'code' in body) return json(await joinClass(db, uid, body.code));
       }
       return json({ error: '학급 요청을 확인할 수 없어요.' }, 400);

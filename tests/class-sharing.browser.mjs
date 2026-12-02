@@ -153,13 +153,35 @@ async function fixture(browser, mode) {
     return route.fulfill({ json: params.has('bookId')
       ? { ...book, records: [...records.values()].filter((item) => item.bookId === book?.id).reverse() } : localBooks });
   });
+  if (mode === 'teacher') {
+    await context.route('**/api/teacher?**', (route) => route.fulfill({ json: {
+      classes: [{ id: classId, name: '4학년 1반', code: 'TEST22' }],
+      selectedClass: { id: classId, name: '4학년 1반', code: 'TEST22' },
+      period: 'all', students: [], recentActivities: [],
+      cumulativeSummary: { studentCount: 0, recordCount: 0, chatbotCount: 0, sessionCount: 0 },
+      periodSummary: { recordCount: 0, chatbotCount: 0, sessionCount: 0 },
+    } }));
+  }
+  const pastSession = { id: 'past-session', characterName: card.characterName, lastMessageAt: Date.now(), turnCount: 1 };
   await context.route('**/api/chat?**', (route) => {
     const params = new URL(route.request().url()).searchParams;
+    if (params.get('action') === 'session') {
+      assert.equal(params.get('sessionId'), pastSession.id);
+      return route.fulfill({ json: {
+        session: pastSession, messages: [{ id: 'first', role: 'assistant', content: '지난 대화에서 남긴 답변' }],
+      } });
+    }
     assert.equal(params.get('classId'), classId);
     assert.equal(params.get('chatbotId'), card.id);
+    if (params.get('action') === 'sessions') return route.fulfill({ json: [pastSession] });
+    if (mode === 'teacher') assert.equal(params.get('mode'), 'teacherPreview');
     if (mode === 'blocked' || mode === 'records') return route.fulfill({ status: 403, json: { error: '테스트 계정 전용' } });
     if (route.request().method() === 'POST') {
-      assert.deepEqual(route.request().postDataJSON(), { chatbotId: card.id, history: [], question: '무슨 생각을 했니?' });
+      const { sessionId, turnId, ...payload } = route.request().postDataJSON();
+      assert.deepEqual(payload, { chatbotId: card.id, history: [], question: '무슨 생각을 했니?' });
+      const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;
+      assert.match(sessionId, uuid);
+      assert.match(turnId, uuid);
       chatTurns++;
       return route.fulfill({ json: { reply: conversation } });
     }
@@ -221,6 +243,9 @@ test('shared chatbot cards and panels preserve chat state and keep interpretatio
     await reply.waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: '다시 대화하기' }).click();
     await reply.waitFor();
+    await page.getByRole('button', { name: '지난 대화 기록' }).click();
+    await page.getByRole('button', { name: /질문 1회/ }).click();
+    await page.getByText('지난 대화에서 남긴 답변').waitFor();
 
     const blocked = await fixture(browser, 'blocked');
     try {
@@ -417,7 +442,14 @@ test('student and teacher navigation omit retired activity and bookmarked URLs r
     const teacherNav = teacher.page.getByRole('navigation', { name: '모바일 빠른 메뉴' }).getByRole('link');
     await teacherNav.first().waitFor();
     assert.deepEqual(await paths(teacherNav), teacherLinks);
-    assert.deepEqual(await paths(teacher.page.locator('.teacher-menu-grid a')), teacherLinks.slice(1));
+    const summaryLinks = teacher.page.locator('.teacher-stats-grid a');
+    await summaryLinks.first().waitFor();
+    assert.deepEqual(await paths(summaryLinks), [
+      `/teacher/students?classId=${classId}`,
+      `/teacher/records?classId=${classId}`,
+      `/teacher/chatbots?classId=${classId}`,
+      `/teacher/chatbots?classId=${classId}&sort=sessions`,
+    ]);
     await teacher.page.setViewportSize({ width: 1440, height: 900 });
     assert.deepEqual(await paths(teacher.page.locator('.app-sidebar nav a')), teacherLinks);
   } finally {

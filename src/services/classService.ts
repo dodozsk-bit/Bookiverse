@@ -1,4 +1,5 @@
 import type { ChatbotSharingStatus, SharedChatbotCard, SharedChatbotInterpretation } from '../types/chatbot';
+import type { ClassStudentMember } from '../types/teacher';
 import { getAuthRequestHeaders } from './apiAuth';
 
 export interface ClassSummary {
@@ -9,6 +10,7 @@ export interface ClassSummary {
 export interface ClassDetails extends ClassSummary {
   code?: string;
   students?: string[];
+  studentMembers?: ClassStudentMember[];
 }
 
 async function request<T>(uid: string, path = '', body?: object): Promise<T> {
@@ -17,6 +19,7 @@ async function request<T>(uid: string, path = '', body?: object): Promise<T> {
     headers,
     method: body ? 'POST' : 'GET',
     body: body ? JSON.stringify(body) : undefined,
+    cache: 'no-store',
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {
@@ -30,6 +33,10 @@ export const getClassDetails = (uid: string, id: string) =>
   request<ClassDetails>(uid, `?id=${encodeURIComponent(id)}`);
 export const createClass = (uid: string, name: string) =>
   request<{ id: string }>(uid, '', { action: 'create', name });
+export const renameClass = (uid: string, id: string, name: string) =>
+  request<{ id: string; name: string }>(uid, '', { action: 'rename', id, name });
+export const removeStudentFromClass = (uid: string, id: string, studentUid: string) =>
+  request<{ ok: true }>(uid, '', { action: 'removeStudent', id, studentUid });
 export const joinClass = (uid: string, code: string) =>
   request<{ id: string; alreadyJoined: boolean }>(uid, '', { action: 'join', code });
 

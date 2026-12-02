@@ -1,0 +1,220 @@
+.student-detail-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.student-portfolio-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 26px;
+}
+
+.student-portfolio-hero__identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.student-portfolio-hero__identity h1 {
+  font-size: 1.45rem;
+  font-weight: 800;
+  margin-top: 6px;
+  color: var(--color-text);
+}
+
+.student-portfolio-hero__identity p {
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.student-portfolio-hero__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.student-hero-stat {
+  min-width: 104px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-paper);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.student-hero-stat span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.student-hero-stat strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.student-records-list,
+.student-chatbots-list {
+  display: grid;
+  gap: 16px;
+}
+
+.student-record-card,
+.student-chatbot-card {
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.student-record-card__book {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.student-record-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.student-record-card__book h3,
+.student-chatbot-card__title h3 {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.student-record-card__author,
+.student-record-card__dates {
+  font-size: 0.88rem;
+  color: var(--color-text-secondary);
+  margin-top: 3px;
+}
+
+.student-record-card__rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-beige-text);
+}
+
+.student-record-answers {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.student-record-answer {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-paper);
+  border: 1px solid var(--color-border);
+}
+
+.student-record-answer dt {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  margin-bottom: 4px;
+}
+
+.student-record-answer dd {
+  margin: 0;
+  font-size: 0.93rem;
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.student-record-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.student-chatbot-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.student-chatbot-card__title {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.student-chatbot-card__title p {
+  font-size: 0.88rem;
+  color: var(--color-text-secondary);
+  margin-top: 3px;
+}
+
+.student-original-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+}
+
+.student-original-box__note {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.student-sessions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+
+.student-session-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.student-session-card h3 {
+  font-size: 1.08rem;
+  color: var(--color-text);
+}
+
+.student-session-card__meta {
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+  margin-bottom: 6px;
+}
+
+@media (max-width: 560px) {
+  .student-record-card__book {
+    grid-template-columns: 1fr;
+  }
+
+  .student-record-card__book .library-cover {
+    max-width: 110px;
+  }
+}
+
