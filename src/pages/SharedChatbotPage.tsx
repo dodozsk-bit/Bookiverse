@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../components/chatbot/CharacterEmoji';
 import { RecordEditor } from '../components/library/RecordEditor';
 import { readReflectionContext } from '../services/libraryService';
 import { useEffect, useRef, useState } from 'react';
@@ -99,7 +100,7 @@ function Interpretation({ uid, classId, chatbotId, teacher, back, hasOpenedChat,
       ) : !result ? <p role="status">친구의 해석을 불러오고 있어요…</p> : (
         <>
           <div>
-            <h3>{result.card.characterName}</h3>
+            <div className="character-card__top"><CharacterEmoji character={result.card} /><h3>{result.card.characterName}</h3></div>
             <p>『{result.card.bookTitle}』 · 만든 친구 {result.card.creatorNickname}</p>
           </div>
           <dl className="draft-profile__details">

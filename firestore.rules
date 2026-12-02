@@ -88,13 +88,15 @@ service cloud.firestore {
         'speechStyle', 'situation', 'actionsAndThoughts', 'textualEvidence'
       ];
       return data.keys().hasAll(fields)
-        && data.keys().hasOnly(fields.concat(['libraryBookId']))
+        && data.keys().hasOnly(fields.concat(['libraryBookId', 'avatarEmoji', 'openingMessage']))
         && (!('libraryBookId' in data) || data.libraryBookId is string)
+        && (!('avatarEmoji' in data) || validChatbotText(data.avatarEmoji, 16))
+        && (!('openingMessage' in data) || validChatbotText(data.openingMessage, 240))
         && data.ownerId is string
         && data.visibility == 'private'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp
-        && validChatbotText(data.bookTitle, 80)
+        && validChatbotText(data.bookTitle, 200)
         && validChatbotText(data.characterName, 40)
         && validChatbotText(data.selectionReason, 300)
         && validChatbotText(data.personality, 300)
@@ -107,16 +109,16 @@ service cloud.firestore {
     match /chatbots/{chatbotId} {
       allow get, list, delete: if isOwner(resource.data.ownerId);
 
-      // The library API manages book links. Direct edits may preserve existing links.
+      // The library API manages book links and validates character profiles.
       allow create: if isOwner(request.resource.data.ownerId)
-        && !('libraryBookId' in request.resource.data)
+        && !request.resource.data.keys().hasAny(['libraryBookId', 'avatarEmoji', 'openingMessage'])
         && validChatbot(request.resource.data)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
 
       allow update: if isOwner(resource.data.ownerId)
         && validChatbot(request.resource.data)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['libraryBookId'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['libraryBookId', 'avatarEmoji', 'openingMessage'])
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;

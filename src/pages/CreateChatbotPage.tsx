@@ -1,8 +1,10 @@
+import { DEFAULT_OPENING_MESSAGE, type CharacterProfile } from '../types/characterProfile';
+import { useCharacterProfile } from '../components/chatbot/useCharacterProfile';
 import { BookPicker } from '../components/library/BookPicker';
 import { readPersonalBook } from '../services/libraryService';
 import type { BookChoice, PersonalBook } from '../types/library';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, MessageCircle } from 'lucide-react';
 import { CharacterDraftInput } from '../components/chatbot/CharacterDraftInput';
 import { CharacterDraftReview } from '../components/chatbot/CharacterDraftReview';
@@ -60,7 +62,7 @@ function FromLibrary({ uid, bookId }: { uid: string; bookId: string }) {
 }
 
 function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
-  const [draft, setDraft] = useState<CharacterChatbotDraft | null>(null);
+  const [draft, setDraft] = useState<(CharacterChatbotDraft & CharacterProfile) | null>(null);
   const [hasError, setHasError] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -73,7 +75,8 @@ function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
     return () => { active = false; };
   }, [uid, chatbotId, attempt]);
 
-  if (draft) return <ChatbotForm uid={uid} chatbotId={chatbotId} initialDraft={draft} />;
+  if (draft) return <ChatbotForm uid={uid} chatbotId={chatbotId} initialDraft={Object.fromEntries(Object.keys(EMPTY_CHARACTER_DRAFT).map((field) => [field, draft[field as CharacterDraftField]])) as unknown as CharacterChatbotDraft}
+    initialProfile={draft} />;
 
   return (
     <div className="page-stack">
@@ -96,13 +99,16 @@ function EditChatbot({ uid, chatbotId }: { uid: string; chatbotId: string }) {
   );
 }
 
-function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEditorProps & {
+function ChatbotForm({ uid, chatbotId, initialDraft, initialBook, initialProfile = {} }: ChatbotEditorProps & {
   initialDraft: CharacterChatbotDraft;
   initialBook?: BookChoice;
+  initialProfile?: CharacterProfile;
 }) {
   const navigate = useNavigate();
   const saveInFlight = useRef(false);
   const active = useRef(true);
+  const saved = useRef(false);
+  const leaveDialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState('');
   const [book, setBook] = useState<BookChoice | undefined>(initialBook);
@@ -112,7 +118,18 @@ function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEdito
   const [errors, setErrors] = useState<DraftErrors>({});
   const headingRef = useRef<HTMLHeadingElement>(null);
   const nextFocus = useRef<CharacterDraftField | 'heading' | null>(null);
-  const hasDraft = Object.entries(draft).some(([name, value]) => value !== initialDraft[name as CharacterDraftField]);
+  const characterProfile = useCharacterProfile(draft, initialProfile, step === 2);
+  const hasDraft = characterProfile.changed || book !== initialBook || Object.entries(draft).some(([name, value]) => value !== initialDraft[name as CharacterDraftField]);
+
+  const blocker = useBlocker(() => !saved.current && (hasDraft || saveInFlight.current));
+
+  useEffect(() => {
+    const dialog = leaveDialog.current;
+    if (blocker.state === 'blocked') {
+      dialog?.showModal();
+      return () => dialog?.close();
+    }
+  }, [blocker.state]);
 
   useEffect(() => {
     active.current = true;
@@ -133,6 +150,7 @@ function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEdito
     if (!hasDraft) return;
 
     function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (saved.current) return;
       event.preventDefault();
       event.returnValue = '';
     }
@@ -180,7 +198,11 @@ function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEdito
     setSaving(true);
     setSaveFailed('');
     try {
-      await saveOwnChatbot(uid, draft, chatbotId, book);
+      await saveOwnChatbot(uid, draft, chatbotId, book, {
+        ...characterProfile.profile,
+        openingMessage: characterProfile.profile.openingMessage.trim() || DEFAULT_OPENING_MESSAGE,
+      });
+      saved.current = true;
       if (active.current) navigate('/chat', { replace: true, state: { chatbotSaved: true } });
     } catch (error) {
       if (active.current) {
@@ -226,36 +248,29 @@ function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEdito
         </header>
 
         {step === 2 ? (
-          <>
-            <CharacterDraftReview
-              draft={draft}
-              onEdit={editField}
-              onRevise={() => goToStep(1)}
-              onSave={() => void save()}
-              saving={saving}
-              saveFailed={saveFailed}
-            />
-            <div className="draft-actions">
-              <button type="button" className="btn btn-secondary" disabled={saving} onClick={() => goToStep(1)}>
-                <ArrowLeft size={17} aria-hidden="true" /> 이전 단계
-              </button>
-            </div>
-          </>
+          <CharacterDraftReview
+            draft={draft}
+            characterProfile={characterProfile}
+            onEdit={editField}
+            onRevise={() => goToStep(1)}
+            onSave={() => void save()}
+            saving={saving}
+            saveFailed={saveFailed}
+          />
         ) : (
           <form onSubmit={handleNext} noValidate>
             <div className="draft-fields">
-              {step === 0 && <div>
-                <button type="button" className="btn btn-soft-sage" onClick={() => setPicking(true)}>
-                  <BookOpen size={16} aria-hidden="true" /> 책 검색 또는 나의 서재에서 선택
-                </button>
-                {book && <p role="status">선택한 책 · {draft.bookTitle}</p>}
-              </div>}
               {DRAFT_STEPS[step].fields.map((field) => (
                 <CharacterDraftInput
                   key={field.name}
                   field={field}
                   value={draft[field.name]}
                   error={errors[field.name]}
+                  action={field.name === 'bookTitle' && (
+                    <button type="button" className="btn btn-soft-sage" onClick={() => setPicking(true)}>
+                      <BookOpen size={17} aria-hidden="true" /> 책 검색 또는 나의 서재에서 선택
+                    </button>
+                  )}
                   onChange={updateField}
                 />
               ))}
@@ -276,6 +291,23 @@ function ChatbotForm({ uid, chatbotId, initialDraft, initialBook }: ChatbotEdito
           </form>
         )}
       </section>
+      {blocker.state === 'blocked' && (
+        <dialog ref={leaveDialog} className="draft-leave-dialog surface-card" aria-labelledby="draft-leave-heading"
+          onCancel={(event) => { event.preventDefault(); blocker.reset(); }}>
+          <div className="page-stack">
+            <h2 id="draft-leave-heading">챗봇 작성을 그만할까요?</h2>
+            <p>저장하지 않은 내용은 사라져요.</p>
+            <div className="draft-actions">
+              <button type="button" className="btn btn-secondary" autoFocus onClick={() => blocker.reset()}>
+                계속 작성하기
+              </button>
+              <button type="button" className="btn btn-primary" disabled={saving} onClick={() => blocker.proceed()}>
+                저장 없이 나가기
+              </button>
+            </div>
+          </div>
+        </dialog>
+      )}
       {picking && <BookPicker uid={uid} existing onClose={() => setPicking(false)}
         onPick={(choice, info) => {
           updateField('bookTitle', info.title);

@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../../components/chatbot/CharacterEmoji';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -31,7 +32,7 @@ import './TeacherStudentDetailPage.css';
 type StudentTab = 'records' | 'chatbots' | 'chats' | 'timeline';
 
 const STUDENT_TABS: TabOption<StudentTab>[] = [
-  { id: 'records', label: '독서 기록' },
+  { id: 'records', label: '독서 활동 기록' },
   { id: 'chatbots', label: '제작 챗봇' },
   { id: 'chats', label: '대화 기록' },
   { id: 'timeline', label: '활동 이력' },
@@ -122,7 +123,7 @@ export function TeacherStudentDetailPage() {
 
             <div className="student-portfolio-hero__stats">
               <div className="student-hero-stat">
-                <span>독서 기록</span>
+                <span>독서 활동 기록</span>
                 <strong>{data.stats.recordCount}건</strong>
               </div>
               <div className="student-hero-stat">
@@ -142,7 +143,12 @@ export function TeacherStudentDetailPage() {
           />
 
           <TabBar
-            tabs={STUDENT_TABS}
+            tabs={[
+              { ...STUDENT_TABS[0], label: `독서 활동 기록 (${data.records.length})` },
+              { ...STUDENT_TABS[1], label: `제작 챗봇 (${data.chatbots.length})` },
+              { ...STUDENT_TABS[2], label: `대화 기록 (${data.chatSessions.length})` },
+              { ...STUDENT_TABS[3], label: `활동 이력 (${data.timeline.length})` },
+            ]}
             activeTab={activeTab}
             onChange={changeTab}
             ariaLabel="학생 포트폴리오 영역"
@@ -249,9 +255,7 @@ export function TeacherStudentDetailPage() {
                     <article key={bot.id} className="surface-card student-chatbot-card">
                       <div className="student-chatbot-card__head">
                         <div className="student-chatbot-card__title">
-                          <span className="character-card__avatar" aria-hidden="true">
-                            <Bot size={24} />
-                          </span>
+                          <CharacterEmoji character={bot} />
                           <div>
                             <div className="student-record-card__badges">
                               <span
@@ -340,7 +344,7 @@ export function TeacherStudentDetailPage() {
                           질문 {session.turnCount}회
                         </span>
                       </div>
-                      <h3>{session.characterName}</h3>
+                      <div className="character-card__top"><CharacterEmoji character={session} /><h3>{session.characterName}</h3></div>
                       <p>『{session.bookTitle}』</p>
                       <p className="student-session-card__meta">
                         챗봇 제작: {session.chatbotOwnerNickname} · 최근 대화 {formatTeacherDateTime(session.lastMessageAt)}

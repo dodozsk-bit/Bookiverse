@@ -1,3 +1,4 @@
+import { readCharacterProfile, type CharacterProfile } from '../src/types/characterProfile.ts';
 import { FieldValue, Timestamp, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import type { ChatMessageItem, ChatSessionDetail, ChatSessionSummary } from '../src/types/teacher.ts';
 import { CLASS_ID, ClassError, getRole } from './classes.ts';
@@ -15,7 +16,7 @@ export function validChatEntityId(value: unknown, label: string): string {
   return value;
 }
 
-export interface RecordChatTurnParams {
+export interface RecordChatTurnParams extends CharacterProfile {
   participantUid: string;
   sessionId: string;
   turnId: string;
@@ -28,12 +29,28 @@ export interface RecordChatTurnParams {
   reply: string;
 }
 
+type SessionIdentity = Pick<RecordChatTurnParams, 'participantUid' | 'sessionId' | 'chatbotId' | 'chatbotOwnerUid' | 'classId'>;
+
+function sessionMatches(doc: DocumentSnapshot, identity: SessionIdentity) {
+  return doc.get('participantUid') === identity.participantUid
+    && doc.get('chatbotId') === identity.chatbotId
+    && doc.get('chatbotOwnerUid') === identity.chatbotOwnerUid
+    && (doc.get('classId') ?? null) === identity.classId;
+}
+
+export async function readChatSessionProfile(db: Firestore, identity: SessionIdentity): Promise<CharacterProfile | null> {
+  const session = await chatSessionsRef(db, identity.participantUid).doc(validChatEntityId(identity.sessionId, '대화 세션')).get();
+  if (!session.exists) return null;
+  if (!sessionMatches(session, identity)) throw new ClassError(409, '대화 세션 정보가 일치하지 않아요.');
+  return readCharacterProfile(session.data() ?? {});
+}
+
 /**
  * 학생이 실제 AI 챗봇 응답을 성공적으로 받은 뒤에만 대화 세션과 메시지를 저장합니다.
  * - `turnId` 기반 멱등성 체크로 재시도나 중복 요청 시에도 메시지가 중복 저장되지 않습니다.
  * - 교사 체험/테스트 대화는 호출 측에서 제외합니다.
  */
-export async function recordStudentChatTurn(db: Firestore, params: RecordChatTurnParams): Promise<void> {
+export async function recordStudentChatTurn(db: Firestore, params: RecordChatTurnParams): Promise<CharacterProfile> {
   const sessionId = validChatEntityId(params.sessionId, '대화 세션');
   const turnId = validChatEntityId(params.turnId, '대화 턴');
   const chatbotId = validChatEntityId(params.chatbotId, '챗봇');
@@ -46,18 +63,14 @@ export async function recordStudentChatTurn(db: Firestore, params: RecordChatTur
   const userMessageRef = messagesRef.doc(`${turnId}_u`);
   const assistantMessageRef = messagesRef.doc(`${turnId}_a`);
 
-  await db.runTransaction(async (tx) => {
+  return db.runTransaction(async (tx) => {
     const [existingSession, existingUserMessage] = await tx.getAll(sessionRef, userMessageRef);
     if (existingSession.exists) {
-      if (
-        existingSession.get('participantUid') !== params.participantUid ||
-        existingSession.get('chatbotId') !== chatbotId ||
-        existingSession.get('chatbotOwnerUid') !== params.chatbotOwnerUid ||
-        (existingSession.get('classId') ?? null) !== params.classId
-      ) {
+      if (!sessionMatches(existingSession, params)) {
         throw new ClassError(409, '대화 세션 정보가 일치하지 않아요.');
       }
-      if (existingUserMessage.exists) return;
+      const snapshot = readCharacterProfile(existingSession.data() ?? {});
+      if (existingUserMessage.exists) return snapshot;
       const currentTurns = Number(existingSession.get('turnCount') ?? 0);
       const nextTurnIndex = currentTurns + 1;
       tx.update(sessionRef, {
@@ -81,10 +94,12 @@ export async function recordStudentChatTurn(db: Firestore, params: RecordChatTur
         content: params.reply,
         createdAt: FieldValue.serverTimestamp(),
       });
-      return;
+      return snapshot;
     }
 
+    const snapshot = readCharacterProfile(params);
     tx.create(sessionRef, {
+      ...snapshot,
       sessionId,
       participantUid: params.participantUid,
       chatbotId,
@@ -112,6 +127,7 @@ export async function recordStudentChatTurn(db: Firestore, params: RecordChatTur
       content: params.reply,
       createdAt: FieldValue.serverTimestamp(),
     });
+    return snapshot;
   });
 }
 
@@ -133,6 +149,7 @@ export function mapSessionSummary(
 
   return {
     id: doc.id,
+    ...readCharacterProfile(doc.data() ?? {}),
     participantUid,
     participantNickname: nicknames.get(participantUid) ?? '학생',
     chatbotId,

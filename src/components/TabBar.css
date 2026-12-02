@@ -12,11 +12,11 @@
 .tab-bar__item {
   min-height: 44px;
   padding: 8px 18px;
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
   background-color: transparent;
   color: var(--color-text-secondary);
-  font-size: 0.93rem;
+  font-size: 1rem;
   font-weight: 600;
   transition: background-color var(--transition-fast),
     color var(--transition-fast),
@@ -43,7 +43,7 @@
   .tab-bar__item {
     flex: 1 1 auto;
     padding: 8px 12px;
-    font-size: 0.88rem;
+    font-size: 0.9375rem;
   }
 }
 

@@ -510,6 +510,7 @@ test('student chat persistence is idempotent per turnId and skips teacher test c
   let recordedCalls = 0;
   let teacherPreviewCalls = 0;
   const handler = createTrialChatHandler({
+    requireGenerationAccess: async () => {},
     authorize: async () => 'teacherA',
     getUserRole: async () => 'teacher',
     readSavedChatbot: async () => null,

@@ -1,3 +1,4 @@
+import { readCharacterProfile } from '../src/types/characterProfile.ts';
 import { FieldValue, Timestamp, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import {
   CHARACTER_DRAFT_LIMITS,
@@ -47,6 +48,7 @@ function card(original: DocumentSnapshot, profile: DocumentSnapshot): SharedChat
     id: original.id,
     bookTitle: original.get('bookTitle') as string,
     characterName: original.get('characterName') as string,
+    ...readCharacterProfile({ avatarEmoji: original.get('avatarEmoji') }),
     creatorNickname: typeof nickname === 'string' && nickname.trim() ? nickname : '학급 친구',
   };
 }

@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../../components/chatbot/CharacterEmoji';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Bot, MessageCircle, Search, UserRound } from 'lucide-react';
@@ -150,25 +151,21 @@ export function TeacherChatbotsPage() {
                 <Link
                   key={bot.id}
                   to={`/teacher/chatbots/${selectedClass.id}/${encodeURIComponent(bot.id)}`}
-                  className="character-card surface-card shared-character-card"
+                  className="character-card surface-card shared-character-card teacher-chatbot-card"
                 >
                   <div className="character-card__top">
-                    <span className="character-card__avatar" aria-hidden="true">
-                      <Bot size={26} />
-                    </span>
+                    <CharacterEmoji character={bot} />
                     <div>
                       <h3>{bot.characterName}</h3>
                       <p className="character-card__book">
                         <BookOpen size={15} aria-hidden="true" /> {bot.bookTitle}
                       </p>
-                      <p>
-                        <UserRound size={14} style={{ display: 'inline', verticalAlign: 'text-bottom' }} aria-hidden="true" />{' '}
+                      <p className="teacher-chatbot-card__owner">
+                        <UserRound size={16} aria-hidden="true" />
                         제작 학생 · {bot.ownerNickname}
                       </p>
                     </div>
                   </div>
-
-                  <p className="character-card__intro">{bot.personality}</p>
 
                   <div className="chat-gallery-actions">
                     <span
@@ -182,6 +179,8 @@ export function TeacherChatbotsPage() {
                       <MessageCircle size={13} aria-hidden="true" /> 대화 {bot.sessionCount}세션
                     </span>
                   </div>
+
+                  <p className="character-card__intro">{bot.personality}</p>
 
                   <p className="teacher-section__subtext">
                     제작일 {formatTeacherDateTime(bot.createdAt)}

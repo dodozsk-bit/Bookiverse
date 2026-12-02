@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../chatbot/CharacterEmoji';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -214,7 +215,7 @@ export function TeacherChatSessionConversation({
 
       <div className="teacher-session-detail__meta">
         <div>
-          <h3>{session.characterName}</h3>
+          <div className="character-card__top"><CharacterEmoji character={session} /><h3>{session.characterName}</h3></div>
           <p>
             『{session.bookTitle}』 · 제작자 {session.chatbotOwnerNickname} · 대화 참여자{' '}
             <strong>{session.participantNickname}</strong>
@@ -234,6 +235,12 @@ export function TeacherChatSessionConversation({
         <p>저장된 메시지가 없어요.</p>
       ) : (
         <div className="teacher-chat-thread" role="log" aria-label="학생과 AI 등장인물의 대화 내용">
+          {session.openingMessage && (
+            <div className="teacher-chat-bubble teacher-chat-bubble--bot">
+              <div className="character-speech__speaker"><CharacterEmoji character={session} className="character-emoji--small" /><strong>{session.characterName}의 첫인사</strong></div>
+              <p>{session.openingMessage}</p>
+            </div>
+          )}
           {messages.map((message) => {
             const isStudent = message.role === 'user';
             return (
@@ -244,6 +251,7 @@ export function TeacherChatSessionConversation({
                 }`}
               >
                 <div className="teacher-chat-bubble__head">
+                  {!isStudent && <CharacterEmoji character={session} className="character-emoji--small" />}
                   <strong>
                     {isStudent ? `${session.participantNickname ?? '학생'} (학생)` : `${session.characterName} (AI)`}
                   </strong>

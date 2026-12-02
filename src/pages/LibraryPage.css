@@ -166,3 +166,67 @@ a.library-card:hover strong {
   margin-inline-start: 0;
   white-space: pre-wrap;
 }
+
+.record-rating {
+  background: var(--color-beige-soft);
+  border-radius: var(--radius-md);
+}
+
+.record-rating__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.record-rating__star,
+.record-rating__none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.record-rating__star {
+  position: relative;
+  min-width: 44px;
+  border: 1px solid var(--color-beige-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-beige-text);
+}
+
+.record-rating__star input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.record-rating__star:has(input:checked) {
+  background: var(--color-beige);
+  border-color: var(--color-beige-text);
+}
+
+.record-rating__star:has(input:focus-visible) {
+  outline: 2px solid var(--color-sage-hover);
+  outline-offset: 2px;
+}
+
+.record-rating__none {
+  gap: 8px;
+  padding-inline: 10px;
+}
+
+.record-rating__none input {
+  accent-color: var(--color-sage-strong);
+}
+
+.record-input small {
+  font-size: 0.9375rem;
+  color: var(--color-text-secondary);
+}

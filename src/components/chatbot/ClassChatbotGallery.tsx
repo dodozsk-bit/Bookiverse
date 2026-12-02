@@ -1,3 +1,4 @@
+import { CharacterEmoji } from './CharacterEmoji';
 import { useEffect, useState } from 'react';
 import { BookOpen, Bot, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -75,11 +76,11 @@ export function SharedChatbotCards({ cards, classId, base, teacher, hideBook = f
 }) {
   return (
     <div className="chat-gallery-grid">
-      {cards.map(({ id, characterName, bookTitle, creatorNickname }) => (
+      {cards.map(({ id, characterName, bookTitle, creatorNickname, avatarEmoji }) => (
         <Link key={id} className="character-card surface-card shared-character-card"
           to={`${base}/${classId}/chatbots/${encodeURIComponent(id)}`}>
           <div className="character-card__top">
-            <span className="character-card__avatar"><Bot size={26} aria-hidden="true" /></span>
+            <CharacterEmoji character={{ characterName, bookTitle, avatarEmoji }} />
             <div>
               <h3>{characterName}</h3>
               {!hideBook && <p className="character-card__book"><BookOpen size={15} aria-hidden="true" /> {bookTitle}</p>}

@@ -1,3 +1,4 @@
+import type { CharacterProfile } from './characterProfile.ts';
 import type { AvatarId } from './bookiverse.ts';
 import type { CharacterChatbotDraft } from './chatbot.ts';
 import type { OwnReadingRecord } from './records.ts';
@@ -75,7 +76,7 @@ export interface TeacherStudentRecordItem extends OwnReadingRecord {
   chatbotExists?: boolean;
 }
 
-export interface TeacherStudentChatbotItem {
+export interface TeacherStudentChatbotItem extends CharacterProfile {
   id: string;
   bookTitle: string;
   characterName: string;
@@ -88,7 +89,7 @@ export interface TeacherStudentChatbotItem {
   sessionCount: number;
 }
 
-export interface ChatSessionSummary {
+export interface ChatSessionSummary extends CharacterProfile {
   id: string;
   participantUid: string;
   participantNickname?: string;
@@ -134,7 +135,7 @@ export interface TeacherStudentDetailData {
   timeline: TeacherActivityItem[];
 }
 
-export interface TeacherChatbotListItem {
+export interface TeacherChatbotListItem extends CharacterProfile {
   id: string;
   characterName: string;
   bookTitle: string;
@@ -155,7 +156,7 @@ export interface TeacherClassChatbotsData {
 
 export interface TeacherChatbotDetailData {
   classInfo: TeacherClassSummary;
-  chatbot: {
+  chatbot: CharacterProfile & {
     id: string;
     ownerUid: string;
     ownerNickname: string;

@@ -3,14 +3,15 @@ import type { ReadingStats } from '../types/bookiverse';
 import './ReadingStatsGrid.css';
 
 interface ReadingStatsGridProps {
-  stats: ReadingStats;
+  stats: Partial<Record<keyof ReadingStats, number | null>>;
+  home?: boolean;
 }
 
-export function ReadingStatsGrid({ stats }: ReadingStatsGridProps) {
+export function ReadingStatsGrid({ stats, home = false }: ReadingStatsGridProps) {
   const items = [
     {
       id: 'books',
-      label: '읽은 책',
+      label: home ? '기록한 책' : '읽은 책',
       value: stats.booksRead,
       unit: '권',
       icon: BookOpen,
@@ -26,9 +27,9 @@ export function ReadingStatsGrid({ stats }: ReadingStatsGridProps) {
     },
     {
       id: 'chats',
-      label: '나눈 대화',
+      label: home ? '인물과의 대화' : '나눈 대화',
       value: stats.conversationsCount,
-      unit: '회',
+      unit: home ? '세션' : '회',
       icon: MessageCircle,
       tone: 'lavender',
     },
@@ -49,8 +50,9 @@ export function ReadingStatsGrid({ stats }: ReadingStatsGridProps) {
             <div className="reading-stat-card__meta">
               <span className="reading-stat-card__label">{item.label}</span>
               <p className="reading-stat-card__value">
-                <strong>{item.value}</strong>
-                <span>{item.unit}</span>
+                {item.value === undefined ? <span>불러오는 중…</span>
+                  : item.value === null ? <span>조회 실패</span>
+                  : <><strong>{item.value}</strong><span>{item.unit}</span></>}
               </p>
             </div>
           </div>

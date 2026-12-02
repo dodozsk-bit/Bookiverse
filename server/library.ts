@@ -1,3 +1,5 @@
+import { CHARACTER_EMOJIS, DEFAULT_OPENING_MESSAGE, readCharacterProfile, validOpeningMessage } from '../src/types/characterProfile.ts';
+import { checkOpeningForSave } from './trialChatServices.ts';
 import { newestFirst, ownRecordView, records, recordShares, recordView } from './recordDocuments.ts';
 import { createHash } from 'node:crypto';
 import { FieldValue, type DocumentReference, type DocumentSnapshot, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -164,6 +166,20 @@ export async function saveLinkedChatbot(db: Firestore, uid: string, raw: unknown
   const fields = Object.fromEntries(Object.entries(CHARACTER_DRAFT_LIMITS).map(([key, max]) => [key, plain(draft[key], max)]));
   await getRole(db, uid);
   const ref = input.id == null ? chatbotCollection(db).doc() : chatbotCollection(db).doc(id(input.id));
+  const profile = input.profile === undefined ? {} : object(input.profile);
+  if (Object.keys(profile).some((key) => key !== 'avatarEmoji' && key !== 'openingMessage')
+    || ('avatarEmoji' in profile && (typeof profile.avatarEmoji !== 'string' || !CHARACTER_EMOJIS.includes(profile.avatarEmoji)))
+    || ('openingMessage' in profile && !validOpeningMessage(profile.openingMessage))) {
+    throw new ClassError(400, '이모지와 첫인사를 다시 확인해 주세요.');
+  }
+  const fieldsForProfile = readCharacterProfile(profile);
+  if (fieldsForProfile.openingMessage && fieldsForProfile.openingMessage !== DEFAULT_OPENING_MESSAGE) {
+    const current = input.id == null ? null : await ref.get();
+    if (current && (current.get('ownerId') !== uid || current.get('visibility') !== 'private')) throw missing();
+    if (current?.get('openingMessage') !== fieldsForProfile.openingMessage) {
+      await checkOpeningForSave(uid, fieldsForProfile.openingMessage);
+    }
+  }
   return db.runTransaction(async (tx) => {
     const current = input.id == null ? undefined : await tx.get(ref);
     if (current && (current.get('ownerId') !== uid || current.get('visibility') !== 'private')) throw missing();
@@ -172,7 +188,7 @@ export async function saveLinkedChatbot(db: Firestore, uid: string, raw: unknown
       : { kind: 'manual', title: fields.bookTitle, author: '' });
     const book = await prepareBook(db, uid, choice, tx);
     book.commit();
-    const values = { ...fields, bookTitle: book.data.title, libraryBookId: book.ref.id, updatedAt: FieldValue.serverTimestamp() };
+    const values = { ...fields, ...fieldsForProfile, bookTitle: book.data.title, libraryBookId: book.ref.id, updatedAt: FieldValue.serverTimestamp() };
     if (current) tx.update(ref, values);
     else tx.create(ref, { ...values, ownerId: uid, visibility: 'private', createdAt: FieldValue.serverTimestamp() });
     return { id: ref.id, bookId: book.ref.id };
@@ -186,7 +202,7 @@ export async function personalLibrary(db: Firestore, uid: string, bookId?: strin
     const docs = bookId === undefined ? (await tx.get(collection)).docs : [await tx.get(collection.doc(id(bookId)))];
     const bots = bookId === undefined
       ? (await tx.get(chatbotCollection(db).where('ownerId', '==', uid)
-        .select('libraryBookId', 'bookTitle', 'characterName', 'createdAt'))).docs
+        .select('libraryBookId', 'bookTitle', 'characterName', 'avatarEmoji', 'createdAt'))).docs
       : await linkedBots(db, uid, bookId, tx);
     const grouped = new Map<string, PersonalBookDetail>();
     for (const entry of docs) {
@@ -204,7 +220,7 @@ export async function personalLibrary(db: Firestore, uid: string, bookId?: strin
       }
       const item = grouped.get(key);
       if (item) {
-        item.chatbots.push({ id: bot.id, characterName: bot.get('characterName') });
+        item.chatbots.push({ id: bot.id, characterName: bot.get('characterName'), ...readCharacterProfile({ avatarEmoji: bot.get('avatarEmoji') }) });
         item.chatbotCount++;
       }
     }
@@ -331,7 +347,7 @@ export async function classLibrary(db: Firestore, uid: string, classId: string, 
     const owners = [...new Set([...explicit.docs, ...shared.docs, ...sharedRecords.docs].map((row) => row.get('ownerUid') as string))];
     const [originals, members, profiles] = await Promise.all([
       readBatch(shared.docs.map((row) => chatbotCollection(db).doc(row.id)), [
-        'ownerId', 'visibility', 'createdAt', 'libraryBookId', 'bookTitle', 'characterName',
+        'ownerId', 'visibility', 'createdAt', 'libraryBookId', 'bookTitle', 'characterName', 'avatarEmoji',
       ], tx),
       readBatch(owners.map((owner) => classRef.collection('classMemberships').doc(owner)), ['studentUid'], tx),
       readBatch(owners.map((owner) => user(db, owner)), ['nickname', 'role', 'uid'], tx),
@@ -391,7 +407,7 @@ export async function classLibrary(db: Firestore, uid: string, classId: string, 
       const entry = entries.get(books(db, owner).doc(bookId).path);
       if (!entry && !bookId.startsWith(LEGACY)) continue;
       const item = group(owner, bookId, entry ? info(entry) : legacyInfo(bot), entry);
-      item.chatbots.push({ id: bot.id, bookTitle: bot.get('bookTitle'), characterName: bot.get('characterName'), creatorNickname: nickname(owner) });
+      item.chatbots.push({ id: bot.id, bookTitle: bot.get('bookTitle'), characterName: bot.get('characterName'), ...readCharacterProfile({ avatarEmoji: bot.get('avatarEmoji') }), creatorNickname: nickname(owner) });
       item.chatbotCount++;
     }
     const details = [];

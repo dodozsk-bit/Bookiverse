@@ -82,7 +82,7 @@ export function TeacherDashboardPage() {
     },
     {
       id: 'records',
-      label: '누적 독서 기록 수',
+      label: '누적 독서 활동 기록',
       value: data?.cumulativeSummary.recordCount ?? 0,
       unit: '건',
       subtext: '독서·해석 탐색 기록 합계',
@@ -203,7 +203,7 @@ export function TeacherDashboardPage() {
                 </h2>
                 <p className="teacher-section__subtext">
                   {period === 'all'
-                    ? '전체 누적 기준으로 학생별 독서 기록, 제작 챗봇, 대화 세션 수를 표시하고 있어요.'
+                    ? '전체 누적 기준으로 학생별 독서 활동 기록, 제작 챗봇, 대화 세션 수를 표시하고 있어요.'
                     : `선택한 기간(${period === '7d' ? '최근 7일' : '최근 30일'}) 동안의 활동 수입니다. 위 요약 카드는 전체 누적 통계입니다.`}
                 </p>
               </div>
@@ -218,7 +218,7 @@ export function TeacherDashboardPage() {
             {period !== 'all' && (
               <div className="teacher-period-banner surface-card">
                 <span>
-                  <strong>{period === '7d' ? '최근 7일' : '최근 30일'} 기간 합계</strong>: 독서 기록{' '}
+                  <strong>{period === '7d' ? '최근 7일' : '최근 30일'} 기간 합계</strong>: 독서 활동 기록{' '}
                   {data.periodSummary.recordCount}건 · 제작 챗봇 {data.periodSummary.chatbotCount}개 · 대화 세션{' '}
                   {data.periodSummary.sessionCount}세션
                 </span>
@@ -238,13 +238,13 @@ export function TeacherDashboardPage() {
                 }
               />
             ) : (
-              <div className="teacher-table-wrap surface-card">
+              <div className="teacher-table-wrap surface-card" role="region" aria-label="학생별 활동 현황" tabIndex={0}>
                 <table className="teacher-table">
                   <thead>
                     <tr>
                       <th scope="col">학생 이름</th>
                       <th scope="col">
-                        {period === 'all' ? '독서 기록 수 (누적)' : '독서 기록 수 (기간)'}
+                        {period === 'all' ? '독서 활동 기록 (누적)' : '독서 활동 기록 (기간)'}
                       </th>
                       <th scope="col">
                         {period === 'all' ? '제작 챗봇 수 (누적)' : '제작 챗봇 수 (기간)'}

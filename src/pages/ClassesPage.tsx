@@ -329,81 +329,84 @@ function ClassDetail({ uid, id, base }: { uid: string; id: string; base: string 
             </form>
           )}
 
-          {classroom.code && (
-            <section className="surface-card classes-card">
-              <h2>참여 코드</h2>
-              <div className="classes-actions">
-                <code className="classes-code">{classroom.code}</code>
-                <button type="button" className="btn btn-soft-sage" onClick={() => void copy(classroom.code!)}>
-                  <Copy size={16} aria-hidden="true" /> 복사하기
-                </button>
-              </div>
-              <p role="status">{copyStatus}</p>
-            </section>
-          )}
-
           {classroom.code !== undefined && (
-            <section className="surface-card classes-card classes-roster-section">
-              <div className="classes-roster-header">
-                <h2>참여 학생 {members.length}명</h2>
-                {members.length > 0 && (
-                  <label className="classes-student-search">
-                    <Search size={16} aria-hidden="true" />
-                    <input
-                      type="search"
-                      value={studentQuery}
-                      placeholder="학생 이름 검색"
-                      aria-label="학생 이름 검색"
-                      onChange={(event) => setStudentQuery(event.target.value)}
-                    />
-                  </label>
-                )}
+            <details className="classes-participation" open={isTeacherManageView || undefined}>
+              <summary>학급 참여 정보 · 학생 {members.length}명</summary>
+              <div className="classes-participation__content">
+                <section className="surface-card classes-card">
+                  <h2>참여 코드</h2>
+                  <div className="classes-actions">
+                    <code className="classes-code">{classroom.code}</code>
+                    <button type="button" className="btn btn-soft-sage" onClick={() => void copy(classroom.code!)}>
+                      <Copy size={16} aria-hidden="true" /> 복사하기
+                    </button>
+                  </div>
+                  <p role="status">{copyStatus}</p>
+                </section>
+
+                <section className="surface-card classes-card classes-roster-section">
+                  <div className="classes-roster-header">
+                    <h2>참여 학생 {members.length}명</h2>
+                    {members.length > 0 && (
+                      <label className="classes-student-search">
+                        <Search size={16} aria-hidden="true" />
+                        <input
+                          type="search"
+                          value={studentQuery}
+                          placeholder="학생 이름 검색"
+                          aria-label="학생 이름 검색"
+                          onChange={(event) => setStudentQuery(event.target.value)}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {rosterMessage && <p role="status" className="chat-gallery-status">{rosterMessage}</p>}
+                  {members.length === 0 ? (
+                    <p>아직 참여한 학생이 없어요.</p>
+                  ) : filteredMembers.length === 0 ? (
+                    <p>검색한 이름과 일치하는 학생을 찾지 못했어요.</p>
+                  ) : (
+                    <ul className="classes-member-list">
+                      {filteredMembers.map((member) => {
+                        const portfolioUrl = `/teacher/classes/${id}/students/${encodeURIComponent(member.uid)}`;
+                        return (
+                          <li key={member.uid} className="classes-member-row">
+                            {isTeacherManageView ? (
+                              <Link to={portfolioUrl} className="classes-member-identity">
+                                <AvatarBadge avatarId={member.avatarId} size="sm" />
+                                <span>{member.nickname}</span>
+                              </Link>
+                            ) : (
+                              <span className="classes-member-identity">
+                                <AvatarBadge avatarId={member.avatarId} size="sm" />
+                                <span>{member.nickname}</span>
+                              </span>
+                            )}
+                            {isTeacherManageView && (
+                              <div className="classes-actions">
+                                <Link to={portfolioUrl} className="btn btn-soft-sage">
+                                  상세 보기
+                                </Link>
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary"
+                                  onClick={() => {
+                                    setRemoveError('');
+                                    setRemoveTarget(member);
+                                  }}
+                                >
+                                  <UserMinus size={15} aria-hidden="true" /> 내보내기
+                                </button>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
               </div>
-              {rosterMessage && <p role="status" className="chat-gallery-status">{rosterMessage}</p>}
-              {members.length === 0 ? (
-                <p>아직 참여한 학생이 없어요.</p>
-              ) : filteredMembers.length === 0 ? (
-                <p>검색한 이름과 일치하는 학생을 찾지 못했어요.</p>
-              ) : (
-                <ul className="classes-member-list">
-                  {filteredMembers.map((member) => {
-                    const portfolioUrl = `/teacher/classes/${id}/students/${encodeURIComponent(member.uid)}`;
-                    return (
-                      <li key={member.uid} className="classes-member-row">
-                        {isTeacherManageView ? (
-                          <Link to={portfolioUrl} className="classes-member-identity">
-                            <AvatarBadge avatarId={member.avatarId} size="sm" />
-                            <span>{member.nickname}</span>
-                          </Link>
-                        ) : (
-                          <span className="classes-member-identity">
-                            <AvatarBadge avatarId={member.avatarId} size="sm" />
-                            <span>{member.nickname}</span>
-                          </span>
-                        )}
-                        {isTeacherManageView && (
-                          <div className="classes-actions">
-                            <Link to={portfolioUrl} className="btn btn-soft-sage">
-                              상세 보기
-                            </Link>
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              onClick={() => {
-                                setRemoveError('');
-                                setRemoveTarget(member);
-                              }}
-                            >
-                              <UserMinus size={15} aria-hidden="true" /> 내보내기
-                            </button>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+            </details>
           )}
 
           <TabBar tabs={[{ id: 'chatbots', label: '친구들의 챗봇' }, { id: 'library', label: '우리들의 서재' }]}

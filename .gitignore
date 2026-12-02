@@ -31,3 +31,6 @@ dist-ssr
 
 # Vercel
 .vercel
+
+# Local UI verification captures
+/ui-captures/

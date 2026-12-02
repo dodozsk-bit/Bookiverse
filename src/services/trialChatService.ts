@@ -1,14 +1,17 @@
-import type { ChatRequest } from '../types/chatbot';
+import { readCharacterProfile, type CharacterProfile } from '../types/characterProfile';
+import type { CharacterChatbotDraft, ChatRequest } from '../types/chatbot';
 import type { ChatSessionDetail, ChatSessionSummary } from '../types/teacher';
 import { getAuthRequestHeaders } from './apiAuth';
 import { firebaseAuth } from './firebase';
 
 export class TrialChatRequestError extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -40,11 +43,12 @@ async function requestTrialChat<T = { allowed?: boolean; reply?: string; error?:
     cache: 'no-store',
   });
 
-  const data = (await response.json().catch(() => null)) as (T & { error?: string }) | null;
+  const data = (await response.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
   if (!response.ok || !data) {
     throw new TrialChatRequestError(
       response.status,
       data?.error ?? '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      data?.code,
     );
   }
   return data;
@@ -56,7 +60,7 @@ export async function checkTrialChatAccess(
   classId?: string,
   teacherPreview = false,
 ) {
-  const data = await requestTrialChat<{ allowed?: boolean }>(
+  const data = await requestTrialChat<{ allowed?: boolean } & CharacterProfile>(
     signal,
     undefined,
     chatbotId,
@@ -66,6 +70,7 @@ export async function checkTrialChatAccess(
   if (data.allowed !== true) {
     throw new TrialChatRequestError(503, '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
   }
+  return readCharacterProfile(data);
 }
 
 export async function sendTrialQuestion(
@@ -74,7 +79,7 @@ export async function sendTrialQuestion(
   classId?: string,
   teacherPreview = false,
 ) {
-  const data = await requestTrialChat<{ reply?: string }>(
+  const data = await requestTrialChat<{ reply?: string } & CharacterProfile>(
     signal,
     payload,
     (classId || teacherPreview) && 'chatbotId' in payload ? payload.chatbotId : undefined,
@@ -84,7 +89,7 @@ export async function sendTrialQuestion(
   if (typeof data.reply !== 'string' || !data.reply.trim()) {
     throw new TrialChatRequestError(502, '답변을 받지 못했어요. 다시 시도해 주세요.');
   }
-  return data.reply;
+  return { reply: data.reply, profile: readCharacterProfile(data) };
 }
 
 export async function listOwnChatSessions(
@@ -111,4 +116,16 @@ export async function getOwnChatSessionDetail(
       sessionId,
     },
   });
+}
+
+export async function generateCharacterProfile(draft: CharacterChatbotDraft, signal: AbortSignal) {
+  const headers = await getAuthRequestHeaders();
+  const response = await fetch('/api/chat?action=profile', {
+    method: 'POST', headers, body: JSON.stringify(draft), signal, cache: 'no-store',
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) {
+    throw new TrialChatRequestError(response.status, data?.error ?? '첫인사를 만들지 못했어요. 다시 시도하거나 직접 적어 주세요.', data?.code);
+  }
+  return readCharacterProfile(data);
 }

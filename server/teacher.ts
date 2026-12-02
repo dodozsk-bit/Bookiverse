@@ -1,3 +1,4 @@
+import { readCharacterProfile } from '../src/types/characterProfile.ts';
 import { Timestamp, type DocumentSnapshot, type Firestore } from 'firebase-admin/firestore';
 import { DEFAULT_AVATAR_ID, type AvatarId } from '../src/types/bookiverse.ts';
 import type { CharacterChatbotDraft } from '../src/types/chatbot.ts';
@@ -499,6 +500,7 @@ export async function getTeacherStudentDetail(
         id: doc.id,
         bookTitle: draft.bookTitle,
         characterName: draft.characterName,
+        ...readCharacterProfile({ avatarEmoji: doc.get('avatarEmoji') }),
         libraryBookId: (doc.get('libraryBookId') as string | undefined) || undefined,
         draft,
         createdAt,
@@ -654,6 +656,7 @@ export async function getTeacherClassChatbots(
       const updatedAt = millisOf(doc.get('updatedAt')) || createdAt;
       chatbots.push({
         id: doc.id,
+        ...readCharacterProfile({ avatarEmoji: doc.get('avatarEmoji') }),
         characterName: (doc.get('characterName') as string) ?? '',
         bookTitle: (doc.get('bookTitle') as string) ?? '',
         ownerUid: student.uid,
@@ -768,6 +771,7 @@ export async function getTeacherChatbotDetail(
       ownerUid,
       ownerNickname: typeof ownerNick === 'string' && ownerNick.trim() ? ownerNick : '학생',
       bookTitle: draft.bookTitle,
+      ...readCharacterProfile({ avatarEmoji: chatbotDoc.get('avatarEmoji') }),
       characterName: draft.characterName,
       libraryBookId,
       draft,

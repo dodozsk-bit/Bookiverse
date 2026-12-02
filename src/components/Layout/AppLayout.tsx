@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Link,
   NavLink,
@@ -24,6 +24,8 @@ import './AppLayout.css';
 
 export function AppLayout() {
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
+  const drawerRef = useRef<HTMLDialogElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const {
@@ -50,23 +52,31 @@ export function AppLayout() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [location.pathname]);
 
+  const closeDrawer = useCallback(() => {
+    drawerRef.current?.close();
+    menuButtonRef.current?.focus();
+    setIsMobileDrawerOpen(false);
+  }, []);
+
   useEffect(() => {
     if (!isMobileDrawerOpen) return;
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsMobileDrawerOpen(false);
-      }
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+    drawer.showModal();
+    const viewport = window.matchMedia('(max-width: 900px), (max-width: 1024px) and (orientation: portrait)');
+    const closeOnDesktop = () => { if (!viewport.matches) closeDrawer(); };
+    viewport.addEventListener('change', closeOnDesktop);
+    return () => {
+      viewport.removeEventListener('change', closeOnDesktop);
+      drawer.close();
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMobileDrawerOpen]);
+  }, [closeDrawer, isMobileDrawerOpen]);
 
   const handleModeSwitch = (targetMode: ViewMode) => {
     if (!isTeacher) return;
     setViewMode(targetMode);
-    setIsMobileDrawerOpen(false);
+    if (isMobileDrawerOpen) closeDrawer();
 
     if (targetMode === 'teacher' && !isTeacherRoute) {
       navigate('/teacher');
@@ -184,9 +194,11 @@ export function AppLayout() {
         <div className="app-header__left">
           <button
             type="button"
+            ref={menuButtonRef}
             className="app-header__menu-btn touch-target"
             onClick={() => setIsMobileDrawerOpen(true)}
             aria-label="전체 메뉴 열기"
+            aria-haspopup="dialog"
             aria-expanded={isMobileDrawerOpen}
           >
             <Menu size={22} aria-hidden="true" />
@@ -287,25 +299,25 @@ export function AppLayout() {
 
       {/* Mobile Slide-Over Menu Drawer */}
       {isMobileDrawerOpen && (
-        <div
-          className="mobile-drawer-backdrop"
-          onClick={() => setIsMobileDrawerOpen(false)}
-          role="presentation"
+        <dialog
+          ref={drawerRef}
+          className="mobile-drawer"
+          aria-label="전체 메뉴"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeDrawer();
+          }}
+          onClick={(event) => { if (event.target === event.currentTarget) closeDrawer(); }}
         >
-          <div
-            className="mobile-drawer"
-            role="dialog"
-            aria-modal="true"
-            aria-label="전체 메뉴"
-            onClick={(event) => event.stopPropagation()}
-          >
+          <div className="mobile-drawer__content">
             <div className="mobile-drawer__header">
               <BookiverseLogo compact />
               <button
                 type="button"
                 className="mobile-drawer__close touch-target"
-                onClick={() => setIsMobileDrawerOpen(false)}
+                onClick={closeDrawer}
                 aria-label="메뉴 닫기"
+                autoFocus
               >
                 <X size={20} aria-hidden="true" />
               </button>
@@ -327,7 +339,7 @@ export function AppLayout() {
                       <NavLink
                         to={item.path}
                         end={isExact}
-                        onClick={() => setIsMobileDrawerOpen(false)}
+                        onClick={closeDrawer}
                         className={({ isActive }) =>
                           `sidebar-nav__link touch-target${
                             isActive ? ' sidebar-nav__link--active' : ''
@@ -361,7 +373,7 @@ export function AppLayout() {
               </p>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

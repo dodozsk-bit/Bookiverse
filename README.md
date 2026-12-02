@@ -71,7 +71,6 @@ firebase emulators:exec --project demo-bookiverse-classes --only auth,firestore 
    | --- | --- |
    | `OPENAI_API_KEY` | 기존 OpenAI 서버용 API 키 |
    | `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON` | 웹 앱과 같은 Firebase 프로젝트의 서비스 계정 JSON 전체를 한 줄 문자열로 설정 |
-   | `TRIAL_CHAT_TEST_UIDS` | 서버에서 허용할 개발자 테스트 계정의 Firebase UID. 여러 개면 쉼표로 구분 |
    | `OPENAI_CHAT_MODEL` | 선택 항목. 기본값은 `gpt-5.4-mini` |
 
    서비스 계정에는 Firebase Authentication 사용자 조회와 Firestore 읽기·쓰기 권한이 필요합니다. 로컬 환경 파일에는 한 줄 JSON 전체를 작은따옴표로 감싸고, JSON 내부의 개인 키 줄바꿈은 이스케이프된 형태 그대로 둡니다. Vercel 설정에는 JSON 값만 붙여넣습니다. 서비스 계정 JSON 파일은 저장소 밖에 보관합니다.
@@ -83,7 +82,7 @@ firebase emulators:exec --project demo-bookiverse-classes --only auth,firestore 
    npx --package=vercel -c 'node --env-file=.env.local "$(command -v vercel)" dev --local --listen 127.0.0.1:3000'
    ```
 
-서버는 허용 목록에 있는 교사 계정을 매 요청마다 검증합니다. 유효한 대화 요청은 계정별로 최근 1분에 5회, 최근 24시간에 30회까지 처리합니다. Firestore의 `_trialChatLimits`에는 호출 제한용 타임스탬프만 저장합니다. 대화 내용은 브라우저에서 유지하고, Responses API에는 `store: false`를 설정합니다. 서버 API 테스트는 `node --experimental-strip-types --test tests/trialChat.test.ts`로 실행할 수 있습니다.
+서버는 Firebase ID 토큰, 프로필 역할, 학생의 현재 학급 소속을 매 요청에서 확인합니다. 교사는 기존 담당 학급에서 챗봇 체험을 이용할 수 있습니다. 첫인사 AI 생성과 대화는 계정별 최근 1분 5회, 최근 24시간 30회를 공유합니다. 학생이 실제 질문으로 받은 답변은 개인 대화 기록에 저장되고 Responses API에는 `store: false`를 설정합니다. 학급 미가입 학생은 개인 기록을 열람하고 챗봇을 저장할 수 있으며, 직접 쓴 첫인사는 기존 안전검사를 거칩니다.
 
 ## Vercel 배포 준비
 
@@ -93,10 +92,37 @@ Vercel 프로젝트의 **Settings → Environment Variables**에서 실제로 �
 | --- | --- |
 | Firebase 웹 설정 필수 | `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` |
 | Firebase 웹 설정 선택 | `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_MEASUREMENT_ID` |
-| 시험 대화 서버 필수 | `OPENAI_API_KEY`, `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON`, `TRIAL_CHAT_TEST_UIDS` |
+| 서버 필수 | `OPENAI_API_KEY`, `FIREBASE_ADMIN_SERVICE_ACCOUNT_JSON`, `KAKAO_REST_API_KEY` |
 | 시험 대화 서버 선택 | `OPENAI_CHAT_MODEL` (기본값 `gpt-5.4-mini`) |
 
-Firebase Authentication의 승인된 도메인에 사용할 배포 호스트를 등록합니다. Firestore에는 [firestore.rules](firestore.rules)의 규칙을 적용합니다. Vercel은 `/api/chat`을 서버 함수로 처리하고, 페이지 직접 접속에 필요한 SPA rewrite는 API와 정적 파일을 제외합니다. 배포 후 챗봇 만들기 URL을 직접 열어 로그인 화면이 표시되는지, 테스트 계정으로 STEP 3에서 답변이 오는지, 허용 목록에 없는 계정에는 이용 제한이 표시되는지 확인합니다.
+### Firebase Console 설정
+
+- **Authentication → 로그인 방법**에서 Google을 활성화합니다. **설정 → 승인된 도메인**에 실제 배포 호스트를 등록합니다. Preview에는 테스트 Firebase 프로젝트와 그 프로젝트의 서비스 계정을 사용합니다. [Google 로그인 설정](https://firebase.google.com/docs/auth/web/google-signin)
+- 확인된 교사 계정은 먼저 로그인해 프로필을 만든 뒤, 권한 있는 관리자가 Firebase Console 또는 승인된 Admin SDK에서 정확한 UID의 `users/{uid}.role`을 `teacher`로 변경합니다. 클라이언트 가입은 `student`로만 가능하며 클라이언트에서 역할을 변경할 수 없습니다. 역할을 회수할 때는 담당 학급 인계 여부를 확인합니다.
+- **Firestore → Rules**에 [최종 firestore.rules 전체 파일](firestore.rules)을 적용합니다. **Indexes → Single Field**에서 [최종 firestore.indexes.json 전체 파일](firestore.indexes.json)의 `classMemberships.studentUid` 인덱스가 **Collection group / Ascending**으로 활성화됐는지 확인합니다. 추가 복합 인덱스는 없습니다. 운영의 기존 규칙과 인덱스는 적용 전에 비교합니다. [Firestore 규칙 적용](https://firebase.google.com/docs/rules/manage-deploy) · [Firestore 인덱스 관리](https://firebase.google.com/docs/firestore/query-data/indexing)
+
+승인 후 저장소 루트에서 대상 프로젝트 ID를 명시해 아래 명령을 실행할 수 있습니다. 인덱스가 준비된 뒤 규칙을 적용합니다.
+
+```sh
+firebase deploy --only firestore:indexes --project <PROJECT_ID>
+firebase deploy --only firestore:rules --project <PROJECT_ID>
+```
+
+### 배포 순서
+
+1. 배포용 브랜치를 GitHub에 push해 Vercel Preview에서 검증합니다. Preview와 Production의 Firebase 웹 설정·서버 자격 증명을 각각 같은 환경의 Firebase 프로젝트에 맞춥니다. 서버 키에는 `VITE_` 접두사를 사용하지 않습니다. [Vercel 배포 환경](https://vercel.com/docs/deployments/environments) · [Vercel 환경변수](https://vercel.com/docs/environment-variables)
+2. 승인 후 운영 Firebase의 인덱스 준비 상태와 규칙 적용을 확인합니다. 운영을 가리키는 이전 앱이나 Preview 주소가 새 AI 권한 정책을 쓰는지 별도로 확인합니다.
+3. Vercel에 설정된 Production Branch로 병합 또는 push해 운영 빌드를 시작합니다. Git 연동이 켜져 있으면 이 push로 자동 배포될 수 있습니다. 완료 후 아래 항목을 확인합니다.
+
+### 배포 후 확인
+
+- [ ] Google 신규 로그인과 학생 프로필 설정이 정상이고, 학생이 교사 역할을 직접 설정할 수 없다.
+- [ ] 미가입 학생이 검색, 개인 서재·독서 기록, 챗봇 설정과 직접 쓴 첫인사 저장, 지난 대화의 목록·상세 열람을 할 수 있다.
+- [ ] 미가입 학생에게 AI 이용 안내와 학급 참여 버튼이 표시되며, 생성형 API 요청도 `403`으로 제한된다. 인증 없는 요청은 `401`을 반환한다.
+- [ ] 학급 가입 후 AI 프로필과 시험 대화, 본인·친구 챗봇 대화, 공유와 학급 서재가 동작한다. 다른 학급의 비공개 데이터에는 접근할 수 없다.
+- [ ] 여러 학급 중 하나에서 제외되면 다른 소속에서 AI를 이용할 수 있다. 마지막 학급에서 제외되면 새 생성이 차단되고 개인 데이터와 이전 대화가 남는다.
+- [ ] 담당 교사는 대상 학급만 관리하고 체험 대화는 학생 통계에 포함되지 않는다. 저장된 이모지와 첫인사가 재접속 후 표시된다.
+- [ ] OpenAI·Kakao 호출, Firebase 함수 로그와 인덱스 상태, 계정별 AI 한도 응답을 확인한다.
 
 배포 전 아래 검사를 실행합니다.
 
@@ -114,7 +140,7 @@ node --experimental-strip-types --test tests/trialChat.test.ts
 
 1. 학생 계정으로 학급에 참여한 뒤 챗봇을 저장합니다. **챗봇과 대화하기 → 내가 만든 챗봇 → 학급에 공유**에서 학급을 선택합니다.
 2. 같은 학급의 다른 학생으로 로그인합니다. **나의 학급 → 친구들의 챗봇**에서 책 제목, 인물 이름, 닉네임으로 검색하고 카드를 엽니다. **친구의 해석 확인하기**는 AI 이용 권한과 관계없이 사용할 수 있습니다.
-3. 담당 교사는 학급의 챗봇 카드에서 바로 해석을 보고 필요하면 해당 학급의 공유를 해제할 수 있습니다. 실제 AI 대화는 기존 정책대로 `TRIAL_CHAT_TEST_UIDS`에 등록된 교사 계정만 이용할 수 있습니다.
+3. 담당 교사는 학급의 챗봇 카드에서 바로 해석을 보고 필요하면 해당 학급의 공유를 해제할 수 있습니다. 교사 체험은 담당 학급의 챗봇에서 이용할 수 있습니다.
 4. 원본을 수정한 뒤 학급에서 다시 열어 변경 사항을 확인합니다. 공유를 해제하거나 원본을 삭제한 뒤에는 이전 주소를 직접 열어 접근이 차단되는지 확인합니다.
 
 ### 나의 서재와 우리들의 서재
@@ -158,4 +184,4 @@ node --experimental-strip-types --test tests/trialChat.test.ts
 1. 위의 Vercel 개발 서버를 실행합니다. 학생으로 책 상세에서 독서 기록 탭을 열고 별점 없이 답변 하나를 저장합니다. 작성 중 이탈 안내, 수정, 삭제 확인, 기록이 있는 책 삭제 제한을 확인합니다.
 2. 같은 학생으로 두 학급에 공유하고 다른 학생 계정의 **우리들의 서재**에서 공유 기록과 닉네임만 보이는지 확인합니다. 한 학급의 공유만 취소한 뒤 다른 학급에는 기록이 남는지 확인합니다.
 3. 일반 학생으로 공유 챗봇의 해석을 읽고 대화 없이 성찰을 작성합니다. 자동 등록 동의가 필요한 책으로 먼저 동의 없이 저장을 시도한 뒤 동의하고 저장합니다. 제작자가 원본 챗봇 공유를 해제한 뒤 성찰은 남고 원본 해석에는 접근할 수 없는지 확인합니다.
-4. 교사 비공개 열람과 기록 쓰기 금지는 Firebase Emulator 통합 테스트에서 확인합니다. 교사용 기록 화면은 제공하지 않습니다.
+4. 교사 비공개 열람과 기록 쓰기 금지는 Firebase Emulator 통합 테스트에서 확인합니다. 교사 대시보드의 기록 관리와 학생별 포트폴리오에서도 같은 권한 범위를 확인할 수 있습니다.

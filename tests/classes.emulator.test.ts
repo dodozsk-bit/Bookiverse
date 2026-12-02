@@ -1,3 +1,5 @@
+import { AI_CLASS_REQUIRED, AI_CLASS_REQUIRED_MESSAGE } from '../src/types/aiAccess.ts';
+import { DEFAULT_OPENING_MESSAGE } from '../src/types/characterProfile.ts';
 import type { ChatSessionDetail, ChatSessionSummary } from '../src/types/teacher.ts';
 import type { OwnReadingRecord, ReadingRecord } from '../src/types/records.ts';
 import libraryApi from '../api/library.ts';
@@ -148,6 +150,19 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     await deleteApp(app);
   });
   await signInWithEmailAndPassword(auth, student.email, password);
+  await context.test('student can edit their profile without gaining the teacher role', async () => {
+    const accountRef = db.collection('users').doc(student.uid);
+    const now = new Date();
+    await accountRef.set({
+      uid: student.uid, nickname: 'student', avatarId: 'book', role: 'student',
+      createdAt: now, updatedAt: now, lastLoginAt: now,
+    });
+    const ownProfile = doc(client, 'users', student.uid);
+    await updateDoc(ownProfile, { avatarId: 'owl', updatedAt: serverTimestamp() });
+    await assert.rejects(updateDoc(ownProfile, { role: 'teacher', updatedAt: serverTimestamp() }), { code: 'permission-denied' });
+    await assert.rejects(getDocFromServer(doc(client, 'users', otherStudent.uid)), { code: 'permission-denied' });
+    assert.equal((await getDocFromServer(ownProfile)).get('role'), 'student');
+  });
   const membershipPath = `classes/${first.id}/classMemberships`;
   for (const path of [`classes/${first.id}`, `_classCodes/${first.code}`, `${membershipPath}/${student.uid}`, `_classJoinLimits/${student.uid}`]) {
     await assert.rejects(getDocFromServer(doc(client, path)), { code: 'permission-denied' });
@@ -242,8 +257,8 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
         body: post ? JSON.stringify({ chatbotId: id, history: [], question: '무슨 생각을 했니?' }) : undefined,
       });
     }
-    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id))).status, 404);
-    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id, true))).status, 404);
+    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id))).status, 403);
+    assert.equal((await chatApi.fetch(chatRequest(outsider.token, first.id, true))).status, 403);
     assert.deepEqual(await (await chatApi.fetch(chatRequest(otherStudent.token, first.id))).json(), { allowed: true });
     assert.equal((await chatApi.fetch(chatRequest(otherTeacher.token, first.id, true))).status, 404);
     assert.deepEqual(await (await chatApi.fetch(chatRequest(teacher.token, first.id))).json(), { allowed: true });
@@ -256,7 +271,7 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
         body: JSON.stringify({ history: [], question: '무슨 생각을 했니?', ...data }),
       }));
     }
-    assert.equal((await sendTurn(outsider.token, new URLSearchParams(), { draft })).status, 200);
+    assert.equal((await sendTurn(outsider.token, new URLSearchParams(), { draft })).status, 403);
     assert.equal((await sendTurn(student.token, new URLSearchParams({ chatbotId: id }), {
       chatbotId: id, sessionId: 'own-session', turnId: 'first-turn',
     })).status, 200);
@@ -306,8 +321,140 @@ test('class API enforces roles, privacy, atomic membership and join limits', asy
     assert.equal((await chatApi.fetch(chatRequest(teacher.token, second.id, true))).status, 404);
     await save();
     assert.equal((await read(teacher.token, second.id, 'card')).status, 404, 'stale shares do not revive');
-    assert.equal(generated, 6);
+    assert.equal(generated, 5);
   });
+  await context.test('profile fields persist through edits, sharing and chat history with server-only writes', async () => {
+    const reader = await account('profile-reader', 'student');
+    assert.equal((await call(reader.token, { action: 'join', code: first.code })).status, 200);
+    const draft = {
+      bookTitle: '어린 왕자', characterName: '여우', selectionReason: '친구가 되는 장면이 기억에 남았어요.',
+      personality: '차분해요.', speechStyle: '신중하게 말해요.', situation: '밀밭에서 기다려요.',
+      actionsAndThoughts: '친구와 가까워지고 싶어요.', textualEvidence: '멀찍이 앉아 달라고 말해요.',
+    };
+    const opening = '조금 떨어져서 앉아 줄래? 우리 천천히 친해지자.';
+    const replacement = '기다리는 것도 친구를 생각하는 시간이야.';
+    const realFetch = globalThis.fetch;
+    const realKey = process.env.OPENAI_API_KEY;
+    process.env.OPENAI_API_KEY = 'mock-openai-profile-test';
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.origin === 'https://api.openai.com') {
+        assert.equal(url.pathname, '/v1/moderations');
+        const payload = JSON.parse(String(init?.body));
+        return Response.json({ results: payload.input.map((text: string) => ({ flagged: text === '차단 문구', categories: {} })) });
+      }
+      return realFetch(input, init);
+    };
+    try {
+      const save = (token: string, profile: object, chatbotId?: string) => libraryApi.fetch(new Request('http://localhost/api/library', {
+        method: 'POST', headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: 'saveChatbot', draft, profile, id: chatbotId }),
+      }));
+      const unjoined = await account('profile-unjoined', 'student');
+      assert.deepEqual(await (await call(unjoined.token)).json(), []);
+      let generationCount = 0;
+      const generate = createTrialChatHandler({
+        ...trialChatServices,
+        isFlagged: async () => false,
+        generateProfile: async () => { generationCount++; return { avatarEmoji: '🦊', openingMessage: opening }; },
+      });
+      const requestAI = (query: string, payload: object) => generate(new Request(`http://localhost/api/chat${query}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${unjoined.token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }));
+      const blocked = await requestAI('?action=profile&classId=' + first.id, draft);
+      assert.equal(blocked.status, 403);
+      assert.deepEqual(await blocked.json(), { code: AI_CLASS_REQUIRED, error: AI_CLASS_REQUIRED_MESSAGE });
+      assert.equal((await requestAI('', { draft, question: '왜?', history: [] })).status, 403);
+      assert.equal((await requestAI('?mode=teacherPreview&classId=' + first.id, { chatbotId: 'direct', history: [], question: '왜?' })).status, 403);
+      const memberships = db.collection('classes').doc(first.id).collection('classMemberships');
+      await memberships.doc('invalid-member-key').set({ classId: first.id, studentUid: unjoined.uid });
+      assert.equal((await requestAI('?action=profile', draft)).status, 403);
+      await memberships.doc('invalid-member-key').delete();
+      const orphanId = 'OrphanClass000000001';
+      const orphan = db.collection('classes').doc(orphanId).collection('classMemberships').doc(unjoined.uid);
+      await orphan.set({ classId: orphanId, studentUid: unjoined.uid });
+      assert.equal((await requestAI('?action=profile', draft)).status, 403);
+      await orphan.delete();
+      assert.equal(generationCount, 0);
+      const beforeJoin = await save(unjoined.token, { avatarEmoji: '🦊', openingMessage: opening });
+      assert.equal(beforeJoin.status, 200);
+      const { id: unjoinedBotId } = await beforeJoin.json() as { id: string };
+      assert.equal((await requestAI('', { chatbotId: unjoinedBotId, history: [], question: '왜?' })).status, 403);
+      assert.equal((await call(unjoined.token, { action: 'join', code: first.code })).status, 200);
+      assert.equal((await call(unjoined.token, { action: 'join', code: second.code })).status, 200);
+      assert.equal((await requestAI('?action=profile', draft)).status, 200);
+      const remove = (id: string) => call(teacher.token, { action: 'removeStudent', id, studentUid: unjoined.uid });
+      assert.equal((await remove(first.id)).status, 200);
+      for (let i = 0; i < 4; i++) assert.equal((await requestAI('?action=profile', draft)).status, 200);
+      assert.equal((await requestAI('?action=profile', draft)).status, 429);
+      assert.equal((await requestAI('', { draft, question: '왜?', history: [] })).status, 429);
+      assert.equal(generationCount, 5);
+      assert.equal((await remove(second.id)).status, 200);
+      assert.equal((await requestAI('?action=profile', draft)).status, 403);
+      assert.equal((await save(unjoined.token, { avatarEmoji: '🦊', openingMessage: DEFAULT_OPENING_MESSAGE }, unjoinedBotId)).status, 200);
+
+      assert.equal((await save(student.token, { avatarEmoji: 'invalid', openingMessage: opening })).status, 400);
+      assert.equal((await save(student.token, { avatarEmoji: '🦊', openingMessage: '차단 문구' })).status, 422);
+      assert.equal((await save(student.token, { avatarEmoji: '🦊', openingMessage: 'test@example.test' })).status, 422);
+      const created = await save(student.token, { avatarEmoji: '🐱', openingMessage: opening });
+      assert.equal(created.status, 200);
+      const { id: chatbotId } = await created.json() as { id: string };
+      const item = doc(client, 'chatbots', chatbotId);
+      assert.equal((await getDocFromServer(item)).get('avatarEmoji'), '🐱');
+      await updateDoc(item, { updatedAt: serverTimestamp(), personality: draft.personality });
+      await assert.rejects(updateDoc(item, { updatedAt: serverTimestamp(), openingMessage: '검사하지 않은 인사' }), { code: 'permission-denied' });
+      assert.equal((await call(student.token, { action: 'updateSharing', chatbotId, add: [first.id], remove: [] })).status, 200);
+      const shared = await call(reader.token, undefined, first.id, { shares: 'card', chatbotId });
+      assert.equal((await shared.json() as { avatarEmoji: string }).avatarEmoji, '🐱');
+      const scope = new URLSearchParams({ classId: first.id, chatbotId });
+      const chatRequest = (token: string, params: URLSearchParams, turn?: object) => new Request(`http://localhost/api/chat?${params}`, {
+        method: turn ? 'POST' : 'GET',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: turn ? JSON.stringify(turn) : undefined,
+      });
+      const sharedProfile = { allowed: true, avatarEmoji: '🐱', openingMessage: opening };
+      assert.deepEqual(await (await chatApi.fetch(chatRequest(reader.token, scope))).json(), sharedProfile);
+      const previewScope = new URLSearchParams({ ...Object.fromEntries(scope), mode: 'teacherPreview' });
+      assert.deepEqual(await (await chatApi.fetch(chatRequest(teacher.token, previewScope))).json(), sharedProfile);
+      assert.equal((await chatApi.fetch(chatRequest(otherTeacher.token, previewScope))).status, 404);
+      const sessions = new URLSearchParams({ action: 'sessions', chatbotId });
+      assert.deepEqual(await (await chatApi.fetch(chatRequest(reader.token, sessions))).json(), []);
+      const chat = createTrialChatHandler({
+        ...trialChatServices, reserveTurn: async () => {}, isFlagged: async () => false,
+        respond: async (payload) => { assert.equal(payload.openingMessage, opening); return '우리 이야기를 계속하자.'; },
+      });
+      const turn = { chatbotId, sessionId: 'profile-history', turnId: 'turn-one', history: [], question: '왜?' };
+      assert.equal((await chat(chatRequest(reader.token, scope, turn))).status, 200);
+      assert.equal((await save(student.token, { avatarEmoji: '🦊', openingMessage: replacement }, chatbotId)).status, 200);
+      assert.deepEqual(await (await chatApi.fetch(chatRequest(reader.token, scope))).json(), {
+        allowed: true, avatarEmoji: '🦊', openingMessage: replacement,
+      });
+      assert.equal((await chat(chatRequest(reader.token, scope, { ...turn, turnId: 'turn-two' }))).status, 200);
+      const history = await (await chatApi.fetch(chatRequest(reader.token, new URLSearchParams({
+        action: 'session', sessionId: turn.sessionId,
+      })))).json() as ChatSessionDetail;
+      assert.equal(history.session.openingMessage, opening);
+      assert.equal(history.session.avatarEmoji, '🐱');
+      assert.equal(history.session.turnCount, 2);
+      assert.equal(history.messages.length, 4);
+      assert.equal((await call(teacher.token, { action: 'removeStudent', id: first.id, studentUid: reader.uid })).status, 200);
+      assert.equal((await chat(chatRequest(reader.token, scope, { ...turn, turnId: 'after-removal' }))).status, 403);
+      assert.equal((await chatApi.fetch(chatRequest(reader.token, new URLSearchParams({
+        action: 'session', sessionId: turn.sessionId,
+      })))).status, 200);
+      assert.equal((await chatApi.fetch(chatRequest(reader.token, sessions))).status, 200);
+
+      assert.equal((await save(student.token, { avatarEmoji: '🦊', openingMessage: DEFAULT_OPENING_MESSAGE }, chatbotId)).status, 200);
+      await deleteDoc(item);
+    } finally {
+      globalThis.fetch = realFetch;
+      if (realKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = realKey;
+    }
+  });
+
   await context.test('personal and class libraries validate ownership, identity, and live sharing', async () => {
     const key = 'mock-provider-library-key';
     process.env.KAKAO_REST_API_KEY = key;

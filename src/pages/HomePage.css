@@ -73,7 +73,7 @@
   margin-top: 2px;
 }
 
-/* 5-2. 2x2 Activity Cards */
+/* Activity Cards */
 .activity-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -189,13 +189,25 @@
 }
 
 .activity-card__description {
-  font-size: 0.94rem;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
   color: var(--color-text-secondary);
   line-height: 1.6;
 }
 
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
+  .home-banner {
+    padding: 26px 24px;
+  }
+
+  .activity-grid {
+    gap: 12px;
+  }
+}
+
+@media (max-width: 700px) {
   .home-banner {
     grid-template-columns: 1fr;
     padding: 26px 24px;
@@ -208,9 +220,7 @@
   .home-banner__svg {
     max-width: 240px;
   }
-}
 
-@media (max-width: 700px) {
   .activity-grid {
     grid-template-columns: 1fr;
   }

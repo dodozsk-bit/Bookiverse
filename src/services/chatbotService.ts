@@ -1,3 +1,4 @@
+import { readCharacterProfile, type CharacterProfile } from '../types/characterProfile';
 import {
   collection,
   deleteDoc,
@@ -51,16 +52,16 @@ function chatbotDocument(uid: string, id: string) {
   return doc(ownedChatbots(uid), id);
 }
 
-export async function getOwnChatbot(uid: string, id: string): Promise<CharacterChatbotDraft> {
+export async function getOwnChatbot(uid: string, id: string): Promise<CharacterChatbotDraft & CharacterProfile> {
   const snapshot = await getDocFromServer(chatbotDocument(uid, id));
   if (!snapshot.exists() || snapshot.data().ownerId !== uid) {
     throw new Error('이 챗봇을 찾을 수 없어요.');
   }
-  return cleanDraft(snapshot.data() as CharacterChatbotDraft);
+  return { ...cleanDraft(snapshot.data() as CharacterChatbotDraft), ...readCharacterProfile(snapshot.data()) };
 }
 
-export async function saveOwnChatbot(uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice) {
-  return saveLibraryChatbot(uid, cleanDraft(draft), id, book);
+export async function saveOwnChatbot(uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice, profile?: CharacterProfile) {
+  return saveLibraryChatbot(uid, cleanDraft(draft), id, book, profile);
 }
 
 export async function deleteOwnChatbot(uid: string, id: string) {

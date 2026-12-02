@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../../components/chatbot/CharacterEmoji';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
@@ -192,6 +193,7 @@ export function TeacherChatbotDetailPage() {
 
           <section className="surface-card teacher-chatbot-meta">
             <div className="teacher-chatbot-meta__pills">
+              <CharacterEmoji character={data.chatbot} />
               <span
                 className={`status-pill ${
                   data.chatbot.isSharedInClass ? 'status-pill--sage' : 'status-pill--lavender'
@@ -228,6 +230,7 @@ export function TeacherChatbotDetailPage() {
                 shared={{
                   characterName: data.chatbot.characterName,
                   bookTitle: data.chatbot.bookTitle,
+                  avatarEmoji: data.chatbot.avatarEmoji,
                   chatbotId: data.chatbot.id,
                   classId: data.classInfo.id,
                 }}

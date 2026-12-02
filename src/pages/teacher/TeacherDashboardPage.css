@@ -179,7 +179,7 @@
 }
 
 .teacher-table-btn {
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 14px;
   font-size: 0.85rem;
 }
@@ -209,6 +209,42 @@
 
 @media (max-width: 640px) {
   .teacher-stats-grid {
-    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
+
+.teacher-table-wrap:focus-visible {
+  outline-offset: 3px;
+}
+
+.teacher-chatbot-card .character-card__top > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.teacher-chatbot-card .character-card__top h3 {
+  font-size: 1.25rem;
+}
+
+.teacher-chatbot-card__owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--color-text-secondary);
+}
+
+.teacher-chatbot-card__owner svg {
+  flex-shrink: 0;
+}
+
+@media (min-width: 701px) and (max-width: 1024px) {
+  .teacher-table {
+    min-width: 0;
+  }
+
+  .teacher-table :is(th, td) {
+    padding-inline: 10px;
+    overflow-wrap: anywhere;
   }
 }

@@ -117,7 +117,7 @@ export const HOME_ACTIVITIES: HomeActivityItem[] = [
   {
     id: 'create',
     title: '챗봇 만들기',
-    description: '내가 해석한 책 속 인물을 나만의 챗봇으로 만들어 보세요.',
+    description: '내가 해석한 책 속 인물을 챗봇으로 만들어 보세요.',
     path: '/create',
     tone: 'sage',
     icon: WandSparkles,
@@ -125,7 +125,7 @@ export const HOME_ACTIVITIES: HomeActivityItem[] = [
   {
     id: 'chat',
     title: '챗봇과 대화하기',
-    description: '친구들이 만든 등장인물과 대화하며 다양한 생각을 만나 보세요.',
+    description: '친구들이 만든 인물과 대화하고 서로의 생각을 만나 보세요.',
     path: '/chat',
     tone: 'lavender',
     icon: MessagesSquare,

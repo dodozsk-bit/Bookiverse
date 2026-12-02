@@ -1,6 +1,8 @@
+import { PersonalChatHistory } from '../components/chatbot/PersonalChatHistory';
+import { CharacterEmoji } from '../components/chatbot/CharacterEmoji';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpen, Bot, MessageCircle, MessagesSquare, Pencil, Search, Trash2, WandSparkles } from 'lucide-react';
+import { BookOpen, MessageCircle, MessagesSquare, Pencil, Search, Trash2, WandSparkles } from 'lucide-react';
 import { ChatbotSharing } from '../components/chatbot/ChatbotSharing';
 import { DeleteChatbotDialog } from '../components/chatbot/DeleteChatbotDialog';
 import { EmptyState } from '../components/EmptyState';
@@ -12,7 +14,7 @@ import { getSharingStatus } from '../services/classService';
 import type { ChatbotSharingStatus, SavedCharacterChatbot } from '../types/chatbot';
 import './ChatWithCharactersPage.css';
 
-type ChatGalleryTab = 'mine' | 'friends';
+type ChatGalleryTab = 'mine' | 'friends' | 'history';
 type GalleryResult =
   | { status: 'loading' | 'error' }
   | { status: 'ready'; chatbots: SavedCharacterChatbot[] };
@@ -101,7 +103,7 @@ function ChatbotGallery({ uid, student }: { uid: string; student: boolean }) {
       )}
 
       <div className="chat-gallery-controls">
-        <TabBar tabs={CHAT_TABS} activeTab={activeTab} onChange={setActiveTab} ariaLabel="챗봇 목록 분류" />
+        <TabBar tabs={student ? [...CHAT_TABS, { id: 'history', label: '지난 대화 기록' }] : CHAT_TABS} activeTab={activeTab} onChange={setActiveTab} ariaLabel="챗봇 목록 분류" />
         {activeTab === 'mine' && (
           <label className="chat-gallery-search">
             <span>내 챗봇 찾기</span>
@@ -118,7 +120,7 @@ function ChatbotGallery({ uid, student }: { uid: string; student: boolean }) {
         )}
       </div>
 
-      {activeTab === 'friends' ? (
+      {activeTab === 'history' ? <PersonalChatHistory /> : activeTab === 'friends' ? (
         <EmptyState icon={MessagesSquare} tone="lavender"
           title="학급 친구들의 챗봇을 만나 보세요"
           description="나의 학급에서 친구들이 만든 등장인물을 찾아 대화할 수 있어요."
@@ -155,7 +157,7 @@ function ChatbotGallery({ uid, student }: { uid: string; student: boolean }) {
                 {filtered.map((chatbot) => (
                   <article className="character-card surface-card" key={chatbot.id}>
                     <div className="character-card__top">
-                      <span className="character-card__avatar"><Bot size={26} aria-hidden="true" /></span>
+                      <CharacterEmoji character={chatbot} />
                       <div>
                         <h3>{chatbot.characterName}</h3>
                         <p className="character-card__book"><BookOpen size={15} aria-hidden="true" /> {chatbot.bookTitle}</p>

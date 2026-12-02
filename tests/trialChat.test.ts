@@ -1,3 +1,4 @@
+import { DEFAULT_OPENING_MESSAGE } from '../src/types/characterProfile.ts';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { trialChatServices } from '../server/trialChatServices.ts';
@@ -31,6 +32,7 @@ function request(method = 'POST', payload: unknown = basePayload, authorization 
 function setup(overrides: Partial<TrialChatServices> = {}) {
   const calls: string[] = [];
   const handler = createTrialChatHandler({
+    requireGenerationAccess: async () => {},
     authorize: async () => { calls.push('auth'); return 'test-uid'; },
     readSavedChatbot: async () => { calls.push('read-saved'); return null; },
     reserveTurn: async () => { calls.push('quota'); },
@@ -350,7 +352,7 @@ test('saved chat checks ownership on access and uses only the server-read draft 
       return false;
     },
     respond: async (payload) => {
-      assert.deepEqual(payload, { draft: authoritativeDraft, history: savedTurn.history, question: savedTurn.question });
+      assert.deepEqual(payload, { draft: authoritativeDraft, history: savedTurn.history, question: savedTurn.question, openingMessage: DEFAULT_OPENING_MESSAGE });
       return '저장된 해석으로 답해요.';
     },
   });

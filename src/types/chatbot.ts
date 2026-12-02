@@ -1,3 +1,5 @@
+import type { CharacterProfile } from './characterProfile.ts';
+
 /** The student's interpretation, captured before a chatbot is saved. */
 export interface CharacterChatbotDraft {
   bookTitle: string;
@@ -36,16 +38,17 @@ export interface TrialChatRequest {
   draft: CharacterChatbotDraft;
   history: TrialTurn[];
   question: string;
+  openingMessage?: string;
 }
 
-export type SavedChatRequest = Omit<TrialChatRequest, 'draft'> & {
+export type SavedChatRequest = Omit<TrialChatRequest, 'draft' | 'openingMessage'> & {
   chatbotId: string;
   sessionId?: string;
   turnId?: string;
 };
 export type ChatRequest = TrialChatRequest | SavedChatRequest;
 
-export type SavedCharacterChatbot = CharacterChatbotDraft & {
+export type SavedCharacterChatbot = CharacterChatbotDraft & CharacterProfile & {
   id: string;
   ownerId: string;
   visibility: 'private';
@@ -53,7 +56,7 @@ export type SavedCharacterChatbot = CharacterChatbotDraft & {
   updatedAt: import('firebase/firestore').Timestamp;
 };
 
-export interface SharedChatbotCard {
+export interface SharedChatbotCard extends Pick<CharacterProfile, 'avatarEmoji'> {
   id: string;
   bookTitle: string;
   characterName: string;

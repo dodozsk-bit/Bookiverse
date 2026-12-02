@@ -1,3 +1,4 @@
+import { CharacterEmoji } from '../components/chatbot/CharacterEmoji';
 import { PersonalRecords } from '../components/library/RecordCards';
 import { TabBar } from '../components/TabBar';
 import { useLibraryData } from '../components/library/useLibraryData';
@@ -109,15 +110,18 @@ function BookDetail({ uid, id, student }: { uid: string; id: string; student: bo
           </section>
           {recordStatus && <p role="status" className="chat-gallery-status">{recordStatus}</p>}
           <TabBar disabled={recordEditor} tabs={[
-            { id: 'chatbots', label: `나의 챗봇 (${data.chatbotCount})` },
+            { id: 'chatbots', label: `제작 챗봇 (${data.chatbotCount})` },
             { id: 'reading', label: `독서 기록 (${reading.length})` },
-            { id: 'reflection', label: `해석 탐색 (${reflections.length})` },
+            { id: 'reflection', label: `해석 탐색 기록 (${reflections.length})` },
           ]} activeTab={tab} onChange={(value) => { setRecordStatus(''); setRemoving(false); setTab(value); }} ariaLabel="나의 책 활동" />
           {tab === 'chatbots' ? <section className="page-stack" aria-labelledby="book-chatbots">
             <h2 id="book-chatbots">내가 만든 등장인물 챗봇</h2>
             {data.chatbots.length ? <div className="chat-gallery-grid">
               {data.chatbots.map((bot) => <article className="character-card surface-card" key={bot.id}>
-                <h3>{bot.characterName}</h3>
+                <div className="character-card__top">
+                  <CharacterEmoji character={{ ...bot, bookTitle: data.title }} />
+                  <h3>{bot.characterName}</h3>
+                </div>
                 <div className="chat-gallery-actions">
                   <Link className="btn btn-primary" to={`/chat/${bot.id}`}>대화하기</Link>
                   <Link className="btn btn-secondary" to={`/create?edit=${bot.id}`}>해석 수정하기</Link>

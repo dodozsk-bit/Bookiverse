@@ -321,26 +321,32 @@
   display: none;
 }
 
-.mobile-drawer-backdrop {
+.mobile-drawer {
   position: fixed;
-  inset: 0;
-  z-index: 50;
-  background-color: rgba(34, 51, 42, 0.36);
-  display: flex;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(320px, 84vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  color: var(--color-text);
+  background-color: var(--color-surface-paper);
+  border: 0;
+  border-right: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
 }
 
-.mobile-drawer {
-  width: min(300px, 84vw);
-  height: 100%;
-  background-color: var(--color-surface-paper);
-  border-right: 1px solid var(--color-border);
+.mobile-drawer::backdrop {
+  background-color: rgba(34, 51, 42, 0.36);
+}
+
+.mobile-drawer__content {
+  min-height: 100%;
   padding: 18px 16px 24px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 20px;
-  overflow-y: auto;
-  box-shadow: var(--shadow-md);
 }
 
 .mobile-drawer__header {
@@ -366,7 +372,7 @@
 }
 
 /* Tablet Adjustments */
-@media (max-width: 1024px) and (min-width: 768px) {
+@media (max-width: 1200px) and (min-width: 901px) {
   .app-sidebar {
     width: var(--sidebar-tablet-width);
     padding: 18px 12px;
@@ -377,14 +383,24 @@
   }
 }
 
+@media (max-width: 900px), (max-width: 1024px) and (orientation: portrait) {
+  .app-header__menu-btn {
+    display: inline-flex;
+  }
+
+  .app-sidebar {
+    display: none;
+  }
+
+  .app-main {
+    padding-inline: clamp(16px, 4vw, 32px);
+  }
+}
+
 /* Mobile Adjustments */
 @media (max-width: 767px) {
   .app-header {
     padding: 0 14px;
-  }
-
-  .app-header__menu-btn {
-    display: inline-flex;
   }
 
   .bookiverse-logo__tagline {
@@ -416,10 +432,6 @@
   .header-user-controls .mode-switcher__btn {
     padding: 6px 9px;
     font-size: 0.76rem;
-  }
-
-  .app-sidebar {
-    display: none;
   }
 
   .app-main {

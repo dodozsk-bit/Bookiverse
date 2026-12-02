@@ -54,12 +54,18 @@ export async function listClasses(db: Firestore, uid: string) {
     return owned.docs.map((doc) => ({ id: doc.id, name: doc.get('name') as string }));
   }
 
-  const memberships = await db.collectionGroup('classMemberships')
-    .where('studentUid', '==', uid).get();
-  const refs = memberships.docs.map((doc) => classes.doc(doc.get('classId')));
-  const joined = refs.length ? await db.getAll(...refs) : [];
-  return joined.filter((doc) => doc.exists)
-    .map((doc) => ({ id: doc.id, name: doc.get('name') as string }));
+  return (await joinedClassrooms(db, uid)).map((doc) => ({ id: doc.id, name: doc.get('name') as string }));
+}
+
+export async function joinedClassrooms(db: Firestore, uid: string) {
+  const memberships = await db.collectionGroup('classMemberships').where('studentUid', '==', uid).get();
+  const refs = memberships.docs.flatMap((doc) => {
+    const classId: unknown = doc.get('classId');
+    return typeof classId === 'string' && CLASS_ID.test(classId)
+      && doc.ref.path === `classes/${classId}/classMemberships/${uid}`
+      ? [db.collection('classes').doc(classId)] : [];
+  });
+  return refs.length ? (await db.getAll(...refs)).filter((doc) => doc.exists) : [];
 }
 
 export async function getClassDetails(db: Firestore, uid: string, classId: string) {

@@ -1,13 +1,14 @@
+import type { CharacterProfile } from '../types/characterProfile';
 import type { RecordAnswers } from '../types/records';
 import type { BookChoice, BookCoverResults, BookSearchPage, ClassBook, ClassBookDetail, PersonalBook, PersonalBookDetail } from '../types/library';
 import type { CharacterChatbotDraft } from '../types/chatbot';
 import { getAuthRequestHeaders } from './apiAuth';
 
-async function libraryRequest<T>(uid: string, params: Record<string, string> = {}, body?: object): Promise<T> {
+async function libraryRequest<T>(uid: string, params: Record<string, string> = {}, body?: object, signal?: AbortSignal): Promise<T> {
   const query = new URLSearchParams(params);
   const response = await fetch(`/api/library${query.size ? `?${query}` : ''}`, {
     method: body ? 'POST' : 'GET', headers: await getAuthRequestHeaders(uid),
-    body: body ? JSON.stringify(body) : undefined, cache: 'no-store',
+    body: body ? JSON.stringify(body) : undefined, cache: 'no-store', signal,
   });
   const result = await response.json().catch(() => null);
   if (!response.ok || !result) throw new Error(result?.error ?? '서재에 연결할 수 없어요. 다시 시도해 주세요.');
@@ -16,12 +17,12 @@ async function libraryRequest<T>(uid: string, params: Record<string, string> = {
 
 export const searchLibraryBooks = (uid: string, q: string, target: string, page: number) =>
   libraryRequest<BookSearchPage>(uid, { action: 'search', q, target, page: String(page) });
-export const listPersonalBooks = (uid: string) => libraryRequest<PersonalBook[]>(uid);
-export const readPersonalBook = (uid: string, bookId: string) => libraryRequest<PersonalBookDetail>(uid, { bookId });
+export const listPersonalBooks = (uid: string, signal?: AbortSignal) => libraryRequest<PersonalBook[]>(uid, {}, undefined, signal);
+export const readPersonalBook = (uid: string, bookId: string, signal?: AbortSignal) => libraryRequest<PersonalBookDetail>(uid, { bookId }, undefined, signal);
 export const registerPersonalBook = (uid: string, book: BookChoice) =>
   libraryRequest<{ id: string; duplicate: boolean }>(uid, {}, { action: 'register', book });
-export const saveLibraryChatbot = (uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice) =>
-  libraryRequest<{ id: string; bookId: string }>(uid, {}, { action: 'saveChatbot', draft, id, book });
+export const saveLibraryChatbot = (uid: string, draft: CharacterChatbotDraft, id?: string, book?: BookChoice, profile?: CharacterProfile) =>
+  libraryRequest<{ id: string; bookId: string }>(uid, {}, { action: 'saveChatbot', draft, id, book, profile });
 export const deletePersonalBook = (uid: string, bookId: string) =>
   libraryRequest(uid, {}, { action: 'delete', bookId });
 export const refinePersonalBook = (uid: string, bookId: string, selection: string) =>

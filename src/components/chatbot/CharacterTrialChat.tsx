@@ -1,5 +1,9 @@
+import { Link } from 'react-router-dom';
+import { AI_CLASS_REQUIRED } from '../../types/aiAccess';
+import { DEFAULT_OPENING_MESSAGE, resolvedCharacterProfile, type CharacterProfile } from '../../types/characterProfile';
+import { CharacterEmoji } from './CharacterEmoji';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { History, LoaderCircle, RotateCcw, Send, ShieldCheck, UserRound } from 'lucide-react';
+import { History, LoaderCircle, RotateCcw, Send, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   checkTrialChatAccess,
@@ -20,6 +24,7 @@ interface ChatFailure {
   message: string;
   retryable: boolean;
   signInRequired?: boolean;
+  classRequired?: boolean;
 }
 
 type AccessState = { phase: 'checking' | 'allowed' } | { phase: 'denied'; failure: ChatFailure };
@@ -30,6 +35,7 @@ function failureFor(error: unknown): ChatFailure {
       message: error.message,
       retryable: error.status >= 500 || error.status === 429,
       signInRequired: error.status === 401,
+      classRequired: error.code === AI_CLASS_REQUIRED,
     };
   }
   return { message: '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', retryable: true };
@@ -49,9 +55,9 @@ const dateFormatter = new Intl.DateTimeFormat('ko-KR', {
 });
 
 type CharacterTrialChatProps =
-  | { draft: CharacterChatbotDraft; chatbotId?: string; teacherPreview?: boolean }
+  | { draft: CharacterChatbotDraft & CharacterProfile; chatbotId?: string; teacherPreview?: boolean }
   | {
-      shared: Pick<CharacterChatbotDraft, 'characterName' | 'bookTitle'> & {
+      shared: Pick<CharacterChatbotDraft, 'characterName' | 'bookTitle'> & CharacterProfile & {
         chatbotId: string;
         classId: string;
       };
@@ -71,13 +77,16 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
   const chatLabel = teacherPreview ? '교사 체험 대화' : saved ? '인물과 대화' : '시험 대화';
 
   const [access, setAccess] = useState<AccessState>({ phase: 'checking' });
+  const [savedProfile, setSavedProfile] = useState<CharacterProfile>();
   const [accessAttempt, setAccessAttempt] = useState(0);
   const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [sessionProfile, setSessionProfile] = useState<CharacterProfile>();
   const [history, setHistory] = useState<TrialTurn[]>([]);
   const [question, setQuestion] = useState('');
   const [pendingTurn, setPendingTurn] = useState<{ question: string; turnId: string } | null>(null);
   const [failure, setFailure] = useState<ChatFailure | null>(null);
   const [sending, setSending] = useState(false);
+  const profile = resolvedCharacterProfile({ ...identity, ...savedProfile, ...sessionProfile });
 
   const [showPastSessions, setShowPastSessions] = useState(false);
   const [pastSessions, setPastSessions] = useState<ChatSessionSummary[] | null>(null);
@@ -91,16 +100,19 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void checkTrialChatAccess(controller.signal, chatbotId, classId, teacherPreview).then(
-      () => {
-        if (!controller.signal.aborted) setAccess({ phase: 'allowed' });
+    void checkTrialChatAccess(controller.signal, chatbotId, classId, teacherPreview && Boolean(classId)).then(
+      (data) => {
+        if (!controller.signal.aborted) {
+          setSavedProfile(data);
+          setAccess({ phase: 'allowed' });
+        }
       },
       (error: unknown) => {
         if (!controller.signal.aborted) {
           setAccess({
             phase: 'denied',
             failure:
-              classId && !teacherPreview && error instanceof TrialChatRequestError && error.status === 403
+              classId && !teacherPreview && error instanceof TrialChatRequestError && error.status === 403 && error.code !== AI_CLASS_REQUIRED
                 ? { message: '이 계정은 아직 AI 대화를 이용할 수 없어요. 친구가 작성한 해석은 읽을 수 있어요.', retryable: false }
                 : failureFor(error),
           });
@@ -177,10 +189,20 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
                 chatbotId: props.chatbotId,
                 ...(canPersist ? { sessionId, turnId } : {}),
               }
-            : { ...baseTurn, draft: props.draft };
+            : (() => {
+                const { openingMessage, ...fields } = props.draft;
+                const draft = { ...fields };
+                delete draft.avatarEmoji;
+                return {
+                  ...baseTurn,
+                  draft,
+                  ...(openingMessage?.trim() && openingMessage.trim() !== DEFAULT_OPENING_MESSAGE ? { openingMessage: openingMessage.trim() } : {}),
+                };
+              })();
 
-      const reply = await sendTrialQuestion(payload, controller.signal, classId, teacherPreview);
+      const { reply, profile: turnProfile } = await sendTrialQuestion(payload, controller.signal, classId, teacherPreview && Boolean(classId));
       if (controller.signal.aborted) return;
+      if (turnProfile.openingMessage) setSessionProfile(turnProfile);
       setHistory((previous) => [...previous, { question: trimmed, reply }]);
       setPendingTurn(null);
     } catch (error) {
@@ -203,6 +225,7 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
     requestRef.current?.abort();
     requestRef.current = null;
     setSessionId(crypto.randomUUID());
+    setSessionProfile(undefined);
     setHistory([]);
     setQuestion('');
     setPendingTurn(null);
@@ -225,18 +248,21 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
   const name = identity.characterName.trim();
   const canCompose = access.phase === 'allowed' && pendingTurn === null;
   return (
-    <section className="draft-chat" aria-labelledby="draft-chat-heading">
+    <section className={`draft-chat${saved ? ' draft-chat--saved' : ''}`} aria-labelledby="draft-chat-heading">
       <header className="draft-chat__header">
-        <span className="draft-profile__icon"><UserRound size={21} aria-hidden="true" /></span>
+        <CharacterEmoji character={{ ...identity, ...profile }} className="draft-profile__icon draft-chat__avatar" />
         <div>
-          <h3 id="draft-chat-heading">{chatLabel} · {name}</h3>
+          <h3 id="draft-chat-heading">{name} · {chatLabel}</h3>
+          <p className="draft-chat__book">『{identity.bookTitle}』</p>
           <p>AI가 구현한 가상의 등장인물이에요. 실제 작품 내용과 다를 수 있어요.</p>
         </div>
         <div className="chat-gallery-actions">
           {canPersist && (
             <button
               type="button"
-              className="btn btn-secondary"
+              className="btn btn-soft-sage"
+              aria-expanded={showPastSessions}
+              aria-controls="draft-chat-saved-sessions"
               onClick={() => {
                 setShowPastSessions((prev) => !prev);
                 setSelectedSession(null);
@@ -260,7 +286,7 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
       )}
 
       {showPastSessions && canPersist && (
-        <div className="surface-card library-panel page-stack" aria-label="저장된 대화 세션 목록">
+        <section id="draft-chat-saved-sessions" className="surface-card library-panel page-stack" aria-label="저장된 대화 세션 목록">
           <div className="chat-gallery-actions">
             <h4>나의 지난 대화 세션</h4>
             {selectedSession && (
@@ -273,23 +299,7 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
           {loadingSessionDetail ? (
             <p role="status">대화 내용을 불러오고 있어요…</p>
           ) : selectedSession ? (
-            <div className="page-stack">
-              <p>
-                <strong>{selectedSession.session.characterName}</strong> ·{' '}
-                {dateFormatter.format(selectedSession.session.lastMessageAt)} · {selectedSession.session.turnCount}회 질문
-              </p>
-              <div className="draft-chat__log" tabIndex={0}>
-                {selectedSession.messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`draft-chat__bubble${msg.role === 'user' ? ' draft-chat__bubble--student' : ''}`}
-                  >
-                    <strong>{msg.role === 'user' ? '나' : selectedSession.session.characterName}</strong>
-                    <p>{msg.content}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <PersonalChatTranscript detail={selectedSession} />
           ) : !pastSessions ? (
             <p role="status">대화 기록을 불러오고 있어요…</p>
           ) : pastSessions.length === 0 ? (
@@ -309,13 +319,14 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
               ))}
             </ul>
           )}
-        </div>
+        </section>
       )}
 
       {access.phase === 'checking' && <p role="status">{chatLabel} 이용 권한을 확인하고 있어요.</p>}
       {access.phase === 'denied' && (
         <div className="draft-chat__notice">
           <p role="status">{access.failure.message}</p>
+          {access.failure.classRequired && <Link to="/classes" className="btn btn-soft-sage">학급 참여하기</Link>}
           {saved && access.failure.signInRequired && (
             <button type="button" className="btn btn-secondary" onClick={() => void logout()}>
               다시 로그인하기
@@ -330,23 +341,16 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
         </div>
       )}
 
-      {access.phase === 'allowed' && (
+      {access.phase === 'allowed' && !selectedSession && (
         <>
           <div ref={logRef} className="draft-chat__log" role="log" aria-label={`${chatLabel} 내용`} tabIndex={0}>
-            {saved ? (
-              <div className="draft-chat__bubble">
-                <strong>{name}</strong>
-                <p>안녕! 내 이름은 {name}. 『{identity.bookTitle}』에 나와. 내 마음이나 내가 한 선택에 대해 궁금한 게 있니?</p>
-              </div>
-            ) : history.length === 0 && !pendingTurn && <p>책 속 이야기나 인물의 마음에 대해 질문해 보세요.</p>}
+            <CharacterSpeech character={{ ...identity, ...profile }} message={profile.openingMessage.trim() || DEFAULT_OPENING_MESSAGE} />
             {history.map(({ question: asked, reply }, index) => (
               <div className="draft-chat__turn" key={index}>
                 <div className="draft-chat__bubble draft-chat__bubble--student">
                   <strong>{teacherPreview ? '선생님' : '나'}</strong><p>{asked}</p>
                 </div>
-                <div className="draft-chat__bubble">
-                  <strong>{name}</strong><p>{reply}</p>
-                </div>
+                <CharacterSpeech character={{ ...identity, ...profile }} message={reply} />
               </div>
             ))}
             {pendingTurn && (
@@ -382,7 +386,7 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
 
           {saved && (
             <details className="draft-chat__examples">
-              <summary>어떤 질문을 해 볼까요?</summary>
+              <summary>추천 질문 보기</summary>
               <p>인물의 마음이나 선택이 궁금하다면 예시를 골라 내 말로 바꿔 보세요.</p>
               <div className="draft-chat__notice">
                 {QUESTION_EXAMPLES.map((example) => (
@@ -408,6 +412,7 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
                 id="draft-chat-question"
                 ref={questionRef}
                 rows={2}
+                placeholder={`${name}에게 궁금한 것을 물어보세요.`}
                 value={question}
                 maxLength={TRIAL_QUESTION_LIMIT}
                 disabled={!canCompose}
@@ -424,5 +429,41 @@ export function CharacterTrialChat(props: CharacterTrialChatProps) {
         </>
       )}
     </section>
+  );
+}
+
+function CharacterSpeech({ character, message }: {
+  character: Pick<CharacterChatbotDraft, 'characterName' | 'bookTitle'> & CharacterProfile;
+  message: string;
+}) {
+  return (
+    <div className="draft-chat__bubble">
+      <div className="character-speech__speaker">
+        <CharacterEmoji character={character} className="character-emoji--small" />
+        <strong>{character.characterName}</strong>
+      </div>
+      <p>{message}</p>
+    </div>
+  );
+}
+
+export function PersonalChatTranscript({ detail }: { detail: ChatSessionDetail }) {
+  return (
+    <div className="page-stack">
+      <p>
+        <strong>{detail.session.characterName}</strong> ·{' '}
+        {dateFormatter.format(detail.session.lastMessageAt)} · {detail.session.turnCount}회 질문
+      </p>
+      <div className="draft-chat__log" tabIndex={0} aria-label="지난 대화 내용">
+        {detail.session.openingMessage && (
+          <CharacterSpeech character={detail.session} message={detail.session.openingMessage} />
+        )}
+        {detail.messages.map((msg) => (
+          msg.role === 'assistant'
+            ? <CharacterSpeech key={msg.id} character={detail.session} message={msg.content} />
+            : <div key={msg.id} className="draft-chat__bubble draft-chat__bubble--student"><strong>나</strong><p>{msg.content}</p></div>
+        ))}
+      </div>
+    </div>
   );
 }

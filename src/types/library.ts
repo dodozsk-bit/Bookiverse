@@ -33,7 +33,7 @@ export interface PersonalBook extends BookInfo {
 
 export interface PersonalBookDetail extends PersonalBook {
   records: OwnReadingRecord[];
-  chatbots: { id: string; characterName: string }[];
+  chatbots: Pick<SharedChatbotCard, 'id' | 'characterName' | 'avatarEmoji'>[];
 }
 
 export interface ClassBook extends BookInfo {

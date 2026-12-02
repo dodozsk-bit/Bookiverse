@@ -103,12 +103,12 @@ export function TeacherStudentsPage() {
               description="학생 닉네임의 일부를 다시 입력해 보세요."
             />
           ) : (
-            <div className="teacher-table-wrap surface-card">
+            <div className="teacher-table-wrap surface-card" role="region" aria-label="학생별 활동 현황" tabIndex={0}>
               <table className="teacher-table">
                 <thead>
                   <tr>
                     <th scope="col">학생 이름</th>
-                    <th scope="col">독서 기록</th>
+                    <th scope="col">독서 활동 기록</th>
                     <th scope="col">제작 챗봇</th>
                     <th scope="col">대화 활동</th>
                     <th scope="col">최근 활동일</th>

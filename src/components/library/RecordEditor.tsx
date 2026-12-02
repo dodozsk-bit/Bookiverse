@@ -1,3 +1,4 @@
+import { Star } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { listClasses } from '../../services/classService';
@@ -91,12 +92,22 @@ export function RecordEditor({ uid, source, existing, bookToAdd, onClose, onSave
       <h3>{existing ? '기록 고치기' : kind === 'reading' ? '독서 기록 쓰기' : '나의 생각 돌아보기'}</h3>
       <fieldset className="page-stack" disabled={saving}>
         {kind === 'reading' && (
-          <label className="record-input">이 책은 어땠나요? (별점 선택)
-            <select value={rating ?? ''} onChange={(event) => setRating(event.target.value ? Number(event.target.value) : undefined)}>
-              <option value="">별점 남기지 않기</option>
-              {[1, 2, 3, 4, 5].map((number) => <option value={number} key={number}>{'★'.repeat(number)} {number}점</option>)}
-            </select>
-          </label>
+          <fieldset className="record-rating">
+            <legend>이 책은 어땠나요? (별점 선택)</legend>
+            <div className="record-rating__options">
+              {[1, 2, 3, 4, 5].map((number) => (
+                <label key={number} className="record-rating__star">
+                  <input type="radio" name="record-rating" aria-label={`별 ${number}개`}
+                    checked={rating === number} onChange={() => setRating(number)} />
+                  <Star size={24} fill={number <= (rating ?? 0) ? 'currentColor' : 'none'} aria-hidden="true" />
+                </label>
+              ))}
+              <label className="record-rating__none">
+                <input type="radio" name="record-rating" checked={rating === undefined} onChange={() => setRating(undefined)} />
+                <span>별점 남기지 않기</span>
+              </label>
+            </div>
+          </fieldset>
         )}
         <p>아래 질문 중 하나 이상에 답하면 저장할 수 있어요.</p>
         {RECORD_FIELDS[kind].map(({ name, label, hint }) => (
