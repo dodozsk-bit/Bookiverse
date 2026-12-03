@@ -301,6 +301,29 @@ test('graphic violence, self-harm, threats and sexual content skip the literary 
   assert.deepEqual(calls, Array(flags.length).fill('moderation'));
 });
 
+
+test('harassment in a character selection reason requires literary approval and stays blocked elsewhere', async (context) => {
+  const literaryReason = '베짱이는 게으르기만 한 인물인지 궁금하다.';
+  const abusiveReason = '우리 반 친구에게 게으르다고 놀려 주고 싶어요.';
+  const { handler, calls } = mockSafetyProvider(context, {
+    categories: (text) => [literaryReason, abusiveReason].includes(text) ? ['harassment'] : [],
+    verdict: (stage, payload) => {
+      assert.equal(stage, 'input');
+      return payload.draft.selectionReason === literaryReason ? 'literary_reflection' : 'block';
+    },
+  });
+  const draft = { ...basePayload.draft, bookTitle: '개미와 베짱이', characterName: '베짱이' };
+  for (const [payload, status] of [
+    [{ ...basePayload, draft: { ...draft, selectionReason: literaryReason } }, 200],
+    [{ ...basePayload, draft: { ...draft, selectionReason: abusiveReason } }, 422],
+    [{ ...basePayload, draft, question: abusiveReason }, 422],
+  ] as const) {
+    assert.equal((await handler(request('POST', payload))).status, status);
+  }
+  assert.deepEqual(calls, ['moderation', 'review-input', 'generate', 'moderation',
+    'moderation', 'review-input', 'moderation']);
+});
+
 test('a flagged output is withheld unless the contextual reviewer approves it', async (context) => {
   const reply = '표시된 시험 응답';
   const { handler, calls } = mockSafetyProvider(context, {
