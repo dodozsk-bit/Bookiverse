@@ -191,7 +191,15 @@ export const trialChatServices: TrialChatServices = {
       }
       const categories = Object.entries(item.categories).filter(([, flagged]) => flagged);
       if (!context || categories.length !== 1 || categories[0][0] !== 'violence') {
-        if (context) console.info('Chat safety blocked', { stage, check: 'moderation', index });
+        if (context) {
+          console.info('Chat safety blocked', {
+            stage,
+            check: 'moderation',
+            index,
+            categories: categories.map(([category]) => category),
+            model: result.model,
+          });
+        }
         return true;
       }
       flaggedTexts.push(texts[index]);
