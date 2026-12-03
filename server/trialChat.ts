@@ -136,7 +136,7 @@ function parseChatRequest(raw: unknown): ChatRequest {
   if (openingMessage !== undefined && !validOpeningMessage(openingMessage)) throw invalidInput();
   const source = record(input.draft);
   if (Object.keys(source).length !== Object.keys(CHARACTER_DRAFT_LIMITS).length) throw invalidInput();
-  return { draft: parseCharacterDraft(source), history, question, ...(openingMessage ? { openingMessage: openingMessage.trim() } : {}) };
+  return { draft: parseCharacterDraft(source), history, question, ...(typeof openingMessage === 'string' ? { openingMessage: openingMessage.trim() } : {}) };
 }
 
 async function readOwnedChatbotDoc(services: TrialChatServices, uid: string, chatbotId: string) {
