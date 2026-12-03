@@ -76,7 +76,7 @@ export function reserveTimestamp(previous: number[], now: number): number[] {
   ];
   const retryAfter = Math.ceil((Math.max(...deadlines) - now) / 1000);
   if (retryAfter > 0) {
-    throw new TrialChatError(429, '시험 대화 횟수를 모두 사용했어요. 잠시 후 다시 시도해 주세요.', retryAfter);
+    throw new TrialChatError(429, '대화 횟수를 모두 사용했어요. 잠시 후 다시 시도해 주세요.', retryAfter);
   }
   return [...recent, now];
 }
@@ -199,6 +199,7 @@ export function createTrialChatHandler(services: TrialChatServices) {
       return json({ error: '지원하지 않는 요청이에요.' }, 405, { Allow: 'GET, POST' });
     }
 
+    let stage = 'access';
     try {
       const token = /^Bearer ([\w.-]{1,4096})$/.exec(request.headers.get('authorization') ?? '')?.[1];
       if (!token) throw new TrialChatError(401, '로그인한 뒤 다시 시도해 주세요.');
@@ -225,12 +226,15 @@ export function createTrialChatHandler(services: TrialChatServices) {
         const draft = parseCharacterDraft(input);
         const texts = Object.values(draft);
         if (texts.some(containsContactInfo)) throw new TrialChatError(422, '인물 설정에서 개인정보를 지운 뒤 다시 시도해 주세요.');
+        stage = 'profile_quota';
         await services.reserveTurn(uid);
         const payload = { draft, history: [], question: '이 인물이 처음 만난 독자에게 건네는 첫인사' };
+        stage = 'profile_input_moderation';
         if (await services.isFlagged(texts, { payload })) {
           throw new TrialChatError(422, '이 인물 설정으로 첫인사를 만들기 어려워요.');
         }
         const localEmoji = matchCharacterEmoji(draft);
+        stage = 'profile_generation';
         const output = await services.generateProfile(draft, localEmoji);
         const generated = output && typeof output === 'object' && !Array.isArray(output) ? output as Record<string, unknown> : {};
         if (Object.keys(generated).length !== 2 || typeof generated.avatarEmoji !== 'string'
@@ -238,6 +242,7 @@ export function createTrialChatHandler(services: TrialChatServices) {
           throw new TrialChatError(502, '첫인사를 만들지 못했어요. 다시 시도하거나 직접 적어 주세요.');
         }
         const openingMessage = generated.openingMessage.trim();
+        stage = 'profile_output_moderation';
         if (containsContactInfo(openingMessage) || await services.isFlagged([openingMessage], { payload, reply: openingMessage })) {
           throw new TrialChatError(422, '이 첫인사는 보여 주기 어려워요. 다시 만들어 보세요.');
         }
@@ -309,22 +314,27 @@ export function createTrialChatHandler(services: TrialChatServices) {
         ...(payload.openingMessage && payload.openingMessage !== DEFAULT_OPENING_MESSAGE ? [payload.openingMessage] : []),
       ];
       if (texts.some(containsContactInfo)) {
-        throw new TrialChatError(422, '이메일이나 전화번호 같은 개인정보를 지운 뒤 다시 보내 주세요.');
+        throw new TrialChatError(422, '이메일이나 전화번호 같은 개인정보를 지운 뒤 다시 보내 주세요.', undefined, 'CHAT_INPUT_PRIVACY');
       }
 
+      stage = 'chat_quota';
       await services.reserveTurn(uid);
+      stage = 'chat_input_moderation';
       if (await services.isFlagged(texts, { payload })) {
-        throw new TrialChatError(422, '이 내용은 시험 대화에서 다루기 어려워요. 책 속 인물에 관한 다른 질문을 해 주세요. 안전이 걱정된다면 믿을 수 있는 어른에게 알려 주세요.');
+        throw new TrialChatError(422, '이 내용은 대화에서 다루기 어려워요. 책 속 인물에 관한 다른 질문을 해 주세요. 안전이 걱정된다면 믿을 수 있는 어른에게 알려 주세요.', undefined, 'CHAT_INPUT_BLOCKED');
       }
 
+      stage = 'chat_generation';
       const reply = (await services.respond(payload)).trim();
       if (!reply || reply.length > TRIAL_REPLY_LIMIT) {
-        throw new TrialChatError(502, '답변을 끝까지 만들지 못했어요. 다시 시도해 주세요.');
+        throw new TrialChatError(502, '답변을 끝까지 만들지 못했어요. 다시 시도해 주세요.', undefined, 'CHAT_INVALID_REPLY');
       }
+      stage = 'chat_output_moderation';
       if (containsContactInfo(reply) || await services.isFlagged([reply], { payload, reply })) {
-        throw new TrialChatError(422, '이 답변은 보여 주기 어려워요. 책 속 인물에 관한 다른 질문을 해 주세요.');
+        throw new TrialChatError(422, '이 답변은 보여 주기 어려워요. 책 속 인물에 관한 다른 질문을 해 주세요.', undefined, 'CHAT_OUTPUT_BLOCKED');
       }
 
+      stage = 'chat_persistence';
       let persistedProfile: CharacterProfile | void = undefined;
       // 교사 체험 대화나 교사 계정의 테스트 대화는 학생 활동 기록/통계에 저장하지 않습니다.
       if (
@@ -357,7 +367,13 @@ export function createTrialChatHandler(services: TrialChatServices) {
       if (error instanceof TrialChatError) {
         return json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.status, error.retryAfter ? { 'Retry-After': String(error.retryAfter) } : undefined);
       }
-      return json({ error: '시험 대화에 잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.' }, 503);
+      const status = error && typeof error === 'object' && 'status' in error && typeof error.status === 'number'
+        ? error.status : undefined;
+      console.error('Chat request failed', { stage, upstreamStatus: status });
+      const message = stage.startsWith('profile_')
+        ? '첫인사를 만들지 못했어요. 다시 시도하거나 직접 적어 주세요.'
+        : '대화에 잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
+      return json({ error: message, code: 'CHAT_UNAVAILABLE' }, 503);
     }
   };
 }

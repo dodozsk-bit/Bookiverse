@@ -38,7 +38,7 @@ function failureFor(error: unknown): ChatFailure {
       classRequired: error.code === AI_CLASS_REQUIRED,
     };
   }
-  return { message: '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', retryable: true };
+  return { message: '대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.', retryable: true };
 }
 
 const QUESTION_EXAMPLES = [

@@ -47,7 +47,7 @@ async function requestTrialChat<T = { allowed?: boolean; reply?: string; error?:
   if (!response.ok || !data) {
     throw new TrialChatRequestError(
       response.status,
-      data?.error ?? '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
+      data?.error ?? '대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.',
       data?.code,
     );
   }
@@ -68,7 +68,7 @@ export async function checkTrialChatAccess(
     { teacherPreview },
   );
   if (data.allowed !== true) {
-    throw new TrialChatRequestError(503, '시험 대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
+    throw new TrialChatRequestError(503, '대화에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.');
   }
   return readCharacterProfile(data);
 }

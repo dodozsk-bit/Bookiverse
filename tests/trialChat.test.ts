@@ -133,7 +133,9 @@ test('provider details never reach the client and safety service failures stop g
   const { handler, calls } = setup({ isFlagged: async () => { throw new Error(sourceMessage); } });
   const response = await handler(request());
   assert.equal(response.status, 503);
-  assert.ok(!(await response.text()).includes(sourceMessage));
+  const failure = await response.json() as { code: string; error: string };
+  assert.equal(failure.code, 'CHAT_UNAVAILABLE');
+  assert.doesNotMatch(failure.error, /시험 대화|provider internal diagnostics/);
   assert.deepEqual(calls, ['auth', 'quota']);
 
   const outage = setup({ respond: async () => { throw new Error(sourceMessage); } });
@@ -431,11 +433,36 @@ test('saved chat keeps privacy checking, input moderation and service failure be
   const blocked = setup({ readSavedChatbot: async () => savedDocument, isFlagged: async () => true });
   assert.equal((await blocked.handler(request('POST', { ...savedTurn, question: 'test@example.invalid' }))).status, 422);
   assert.deepEqual(blocked.calls, ['auth']);
-  assert.equal((await blocked.handler(request('POST', savedTurn))).status, 422);
+  const flaggedResponse = await blocked.handler(request('POST', savedTurn));
+  assert.equal(flaggedResponse.status, 422);
+  const flagged = await flaggedResponse.json() as { code: string; error: string };
+  assert.equal(flagged.code, 'CHAT_INPUT_BLOCKED');
+  assert.doesNotMatch(flagged.error, /시험 대화/);
   assert.deepEqual(blocked.calls, ['auth', 'auth', 'quota']);
   const failed = setup({ readSavedChatbot: async () => { throw new Error('internal firestore details'); } });
   const failedResponse = await failed.handler(request('POST', savedTurn));
   assert.equal(failedResponse.status, 503);
   assert.doesNotMatch(await failedResponse.text(), /internal firestore details/);
   assert.deepEqual(failed.calls, ['auth']);
+});
+
+test('malformed moderation decisions stop generation with a service error', async (context) => {
+  const key = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'unit-test-placeholder';
+  context.after(() => {
+    if (key === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = key;
+  });
+  context.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    return Response.json({ results: body.input.map(() => ({})) });
+  });
+  const { handler, calls } = setup({ isFlagged: trialChatServices.isFlagged });
+  const response = await handler(request());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    code: 'CHAT_UNAVAILABLE',
+    error: '대화에 잠시 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
+  });
+  assert.deepEqual(calls, ['auth', 'quota']);
 });

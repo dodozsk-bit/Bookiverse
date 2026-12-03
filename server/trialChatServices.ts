@@ -177,15 +177,29 @@ export const trialChatServices: TrialChatServices = {
 
   async isFlagged(texts, context) {
     const result = await openAI().moderations.create({ model: 'omni-moderation-latest', input: texts });
-    if (result.results.length !== texts.length) throw new Error('Incomplete safety check');
+    if (!Array.isArray(result?.results) || result.results.length !== texts.length
+        || result.results.some((item) => typeof item?.flagged !== 'boolean')) {
+      throw new Error('Invalid moderation response');
+    }
     const flaggedTexts: string[] = [];
+    const flaggedIndices: number[] = [];
+    const stage = context?.reply === undefined ? 'input' : 'output';
     for (const [index, item] of result.results.entries()) {
       if (!item.flagged) continue;
+      if (!item.categories || typeof item.categories !== 'object' || Array.isArray(item.categories)) {
+        throw new Error('Invalid moderation categories');
+      }
       const categories = Object.entries(item.categories).filter(([, flagged]) => flagged);
-      if (!context || categories.length !== 1 || categories[0][0] !== 'violence') return true;
+      if (!context || categories.length !== 1 || categories[0][0] !== 'violence') {
+        if (context) console.info('Chat safety blocked', { stage, check: 'moderation', index });
+        return true;
+      }
       flaggedTexts.push(texts[index]);
+      flaggedIndices.push(index);
     }
-    return flaggedTexts.length > 0 && context !== undefined && !(await isLiteraryReflection(context, flaggedTexts));
+    if (!context || flaggedTexts.length === 0 || await isLiteraryReflection(context, flaggedTexts)) return false;
+    console.info('Chat safety blocked', { stage, check: 'literary_review', indices: flaggedIndices });
+    return true;
   },
 
   async readSessionProfile(identity) {
